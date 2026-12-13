@@ -628,15 +628,10 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
                 error={errors.departmentUnit?.message}
                 {...register('departmentUnit')}
               />
-
-              <SelectDropdown
-                label="Designated Category"
-                required
-                options={DESIGNATED_PERSON_OPTIONS}
-                error={errors.designatedCategory?.message}
-                {...register('designatedCategory')}
-              />
             </div>
+            <p className="text-sm text-slate-600">
+              Select the Sector Administrator for newsletter verification in the final review step.
+            </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <FormInput
@@ -853,6 +848,21 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
       {/* Step 5: Documents, Statistical Data & Final Submission */}
       {currentStep === 4 && (
         <div className="space-y-6">
+          <Card
+            title="Verification Routing"
+            subtitle="Choose which Sector Administrator should receive this newsletter for verification and validation."
+          >
+            <SelectDropdown
+              label="Sector Administrator for Verification"
+              required
+              placeholder="Select one of the 18 Sector Administrator roles"
+              options={DESIGNATED_PERSON_OPTIONS}
+              error={errors.designatedCategory?.message}
+              helperText="This selection determines which sector receives the submitted newsletter."
+              {...register('designatedCategory')}
+            />
+          </Card>
+
           <DocumentsAndStatsSection
             submissionId={submissionId}
             wordDocument={wordDocument}
@@ -931,7 +941,7 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
             }}
             isLoading={submittingFinal}
             title="Submit Newsletter Entry for Review?"
-            message="Once submitted, this entry will enter editorial review and cannot be edited unless changes are requested by an administrator."
+            message={`This newsletter will be sent to ${watchedValues.designatedCategory || 'the selected Sector Administrator'} for verification. Once submitted, it cannot be edited unless changes are requested.`}
             confirmLabel="Confirm & Submit"
             onConfirm={handleConfirmFinalSubmit}
           />

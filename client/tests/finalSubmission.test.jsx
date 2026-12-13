@@ -167,6 +167,10 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
     const submitBtn = await screen.findByRole('button', { name: /Validate and Submit/i });
     expect(submitBtn).toBeDisabled();
 
+    const sectorSelector = screen.getByLabelText(/Sector Administrator for Verification/);
+    expect(sectorSelector.querySelectorAll('option')).toHaveLength(19);
+    await user.selectOptions(sectorSelector, 'Registrar');
+
     // Check mandatory verification statement
     const checkbox = screen.getByLabelText(new RegExp(VERIFICATION_STATEMENT, 'i'));
     await user.click(checkbox);
@@ -186,6 +190,10 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
         verificationConfirmed: true,
         idempotencyKey: expect.any(String),
       }),
+    );
+    expect(submissionService.updateSubmissionDraft).toHaveBeenCalledWith(
+      'sub111',
+      expect.objectContaining({ designatedCategory: 'Registrar' }),
     );
 
     resolveSubmit({

@@ -152,7 +152,11 @@ export function SectorSubmissionDetailPage() {
       await submitSectorReviewAction(id, action, comment);
       setRemarks('');
       await load();
-      notify.success(action === 'VERIFY' ? 'Verified and forwarded to Admin' : 'Review action saved');
+      const successMessage = {
+        START_REVIEW: 'Review started. Submission content is now editable.',
+        VERIFY: 'Verified and forwarded to Admin',
+      }[action] || 'Review action saved';
+      notify.success(successMessage);
     } catch (requestError) {
       notify.error(requestError.normalizedMessage || 'Unable to update the submission status');
     } finally {
@@ -182,7 +186,19 @@ export function SectorSubmissionDetailPage() {
         <Link to="/sector/dashboard" className="inline-flex items-center gap-2 text-sm font-medium text-tce-primary hover:text-tce-secondary">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to dashboard
         </Link>
-        <StatusBadge status={submission.submissionStatus} />
+        <div className="flex flex-wrap items-center gap-3">
+          {submission.submissionStatus === 'PENDING_SECTOR_VERIFICATION' && (
+            <PrimaryButton
+              type="button"
+              leftIcon={FileEdit}
+              isLoading={saving}
+              onClick={() => takeAction('START_REVIEW')}
+            >
+              Edit Submission
+            </PrimaryButton>
+          )}
+          <StatusBadge status={submission.submissionStatus} />
+        </div>
       </div>
 
       {submission.adminRemarks && (
@@ -192,6 +208,7 @@ export function SectorSubmissionDetailPage() {
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div><dt className="text-slate-500">Submitted by</dt><dd className="font-medium">{submission.userId?.inChargeName || submission.inChargeName} · {submission.userId?.officialEmail || ''}</dd></div>
           <div><dt className="text-slate-500">Submitted</dt><dd className="font-medium">{formatDisplayDateTime(submission.submittedAt)}</dd></div>
+          <div><dt className="text-slate-500">User verification</dt><dd className="font-medium">{submission.verificationStatus || '—'}{submission.verificationConfirmedAt ? ` · ${formatDisplayDateTime(submission.verificationConfirmedAt)}` : ''}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">Description</dt><dd className="whitespace-pre-wrap">{submission.description || '—'}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">Year at a Glance</dt><dd className="whitespace-pre-wrap">{submission.yearAtAGlance || '—'}</dd></div>
         </dl>
@@ -317,6 +334,11 @@ export function SectorSubmissionDetailPage() {
                   Statistical file: {submission.statisticalFile.originalFileName}
                 </a>
               )}
+              {submission.supportingData && (
+                <a className="text-sm font-medium text-tce-secondary underline" href={resolveApiFileUrl(submission.supportingData.fileUrl)} target="_blank" rel="noopener noreferrer">
+                  Supporting data: {submission.supportingData.originalFileName}
+                </a>
+              )}
               {(submission.chartEntries || []).map((entry) => (
                 <a key={entry._id || entry.chartTitle} className="text-sm font-medium text-tce-secondary underline" href={resolveApiFileUrl(entry.excelFile?.fileUrl)} target="_blank" rel="noopener noreferrer">
                   {entry.chartTitle}: {entry.excelFile?.originalFileName}
@@ -325,12 +347,70 @@ export function SectorSubmissionDetailPage() {
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {(submission.photographs || []).map((photo) => (
-                <a key={photo._id || photo.publicId} href={resolveApiFileUrl(photo.originalFileUrl)} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-lg border border-slate-200">
-                  <img className="h-44 w-full object-cover" src={resolveApiFileUrl(photo.originalFileUrl)} alt={photo.caption || photo.title || 'Submitted photograph'} />
-                  <span className="block p-2 text-xs text-slate-600">{photo.title || photo.originalFileName}</span>
-                </a>
+                <div key={photo._id || photo.publicId} className="overflow-hidden rounded-lg border border-slate-200">
+                  <a href={resolveApiFileUrl(photo.originalFileUrl)} target="_blank" rel="noopener noreferrer">
+                    <img className="h-44 w-full object-cover" src={resolveApiFileUrl(photo.originalFileUrl)} alt={photo.caption || photo.title || 'Submitted photograph'} />
+                  </a>
+                  <dl className="grid gap-1 p-3 text-xs text-slate-600">
+                    <div><dt className="font-medium text-slate-800">{photo.title || photo.originalFileName}</dt></div>
+                    <div><dt className="inline">Dimensions: </dt><dd className="inline">{photo.width} × {photo.height} px</dd></div>
+                    <div><dt className="inline">Venue: </dt><dd className="inline">{photo.venue || '—'}</dd></div>
+                    <div><dt className="inline">Names / designations: </dt><dd className="inline">{photo.namesAndDesignations || '—'}</dd></div>
+                    <div><dt className="inline">Caption: </dt><dd className="inline">{photo.caption || '—'}</dd></div>
+                    {photo.reviewWarningNote && <div className="text-amber-800">{photo.reviewWarningNote}</div>}
+                  </dl>
+                </div>
               ))}
             </div>
+            {(submission.statisticalTables?.length > 0 ||
+              submission.supportingData ||
+              submission.chartEntries?.length > 0) && (
+              <div className="mt-5 space-y-4">
+                {submission.statisticalTables?.length > 0 && (
+                  <section>
+                    <h4 className="font-semibold text-tce-primary">
+                      Statistical entries ({submission.statisticalTables.length})
+                    </h4>
+                    <div className="mt-2 space-y-2">
+                      {submission.statisticalTables.map((row) => (
+                        <dl key={row._id} className="grid gap-x-4 gap-y-1 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2">
+                          <div><dt className="text-slate-500">Table / indicator</dt><dd>{row.tableTitle} · {row.indicator}</dd></div>
+                          <div><dt className="text-slate-500">Value</dt><dd>{row.value} {row.unit}</dd></div>
+                          <div><dt className="text-slate-500">Reporting period</dt><dd>{row.reportingPeriod}</dd></div>
+                          <div><dt className="text-slate-500">Verified source</dt><dd>{row.verifiedSource}</dd></div>
+                        </dl>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                {submission.supportingData && (
+                  <section className="text-sm">
+                    <h4 className="font-semibold text-tce-primary">Supporting data details</h4>
+                    <p className="mt-1 text-slate-600">
+                      {submission.supportingData.reportingPeriod} · {submission.supportingData.units} · Source: {submission.supportingData.verifiedSource}
+                    </p>
+                  </section>
+                )}
+                {submission.chartEntries?.length > 0 && (
+                  <section>
+                    <h4 className="font-semibold text-tce-primary">
+                      Chart details ({submission.chartEntries.length})
+                    </h4>
+                    <div className="mt-2 space-y-2">
+                      {submission.chartEntries.map((entry) => (
+                        <dl key={entry._id || entry.chartTitle} className="grid gap-x-4 gap-y-1 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2">
+                          <div><dt className="text-slate-500">Chart</dt><dd>{entry.chartType} · {entry.chartTitle}</dd></div>
+                          <div><dt className="text-slate-500">Reporting period / units</dt><dd>{entry.reportingPeriod} · {entry.units}</dd></div>
+                          <div><dt className="text-slate-500">Legend</dt><dd>{entry.legend || '—'}</dd></div>
+                          <div><dt className="text-slate-500">Verified source</dt><dd>{entry.verifiedSource}</dd></div>
+                          <div className="sm:col-span-2"><dt className="text-slate-500">Takeaway</dt><dd>{entry.oneLineTakeaway}</dd></div>
+                        </dl>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            )}
           </section>
         </div>
       </Card>

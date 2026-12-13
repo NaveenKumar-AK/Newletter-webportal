@@ -23,6 +23,7 @@ export function SectorAdminDashboardPage() {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [submissions, setSubmissions] = useState([]);
+  const [pendingSubmissions, setPendingSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -30,12 +31,31 @@ export function SectorAdminDashboardPage() {
     setLoading(true);
     setError('');
     try {
-      const [statsResponse, submissionsResponse] = await Promise.all([
+      const [statsResponse, submissionsResponse, pendingResponse] = await Promise.all([
         fetchSectorStats(),
         fetchSectorSubmissions({ page: 1, limit: 8 }),
+        fetchSectorSubmissions({
+          status: 'PENDING_SECTOR_VERIFICATION',
+          page: 1,
+          limit: 100,
+        }),
       ]);
+      const pendingPages = pendingResponse?.data?.pagination?.totalPages || 1;
+      const remainingPendingPages = await Promise.all(
+        Array.from({ length: Math.max(0, pendingPages - 1) }, (_, index) =>
+          fetchSectorSubmissions({
+            status: 'PENDING_SECTOR_VERIFICATION',
+            page: index + 2,
+            limit: 100,
+          }),
+        ),
+      );
       setStats(statsResponse?.data?.stats || null);
       setSubmissions(submissionsResponse?.data?.submissions || []);
+      setPendingSubmissions([
+        ...(pendingResponse?.data?.submissions || []),
+        ...remainingPendingPages.flatMap((response) => response?.data?.submissions || []),
+      ]);
     } catch (requestError) {
       setError(requestError.normalizedMessage || 'Unable to load your sector dashboard.');
     } finally {
@@ -77,6 +97,57 @@ export function SectorAdminDashboardPage() {
           ))}
         </div>
       )}
+
+      <Card
+        title="Pending Verification"
+        subtitle={`${stats?.awaitingVerification ?? pendingSubmissions.length} newsletter(s) awaiting your review.`}
+      >
+        {pendingSubmissions.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-500">
+            No newsletters are awaiting verification.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-3">Newsletter</th>
+                  <th className="px-3 py-3">Submitted by</th>
+                  <th className="px-3 py-3">Submitted</th>
+                  <th className="px-3 py-3">Sector</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pendingSubmissions.map((submission) => (
+                  <tr key={submission._id}>
+                    <td className="px-3 py-3 font-medium text-tce-primary">
+                      {submission.title || submission.departmentUnit}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">
+                      {submission.userId?.inChargeName || submission.inChargeName || '—'}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">
+                      {formatDisplayDate(submission.submittedAt, '—')}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">{submission.designatedCategory}</td>
+                    <td className="px-3 py-3"><StatusBadge status={submission.submissionStatus} /></td>
+                    <td className="px-3 py-3 text-right">
+                      <Link
+                        className="font-medium text-tce-secondary hover:underline"
+                        to={`/sector/submissions/${submission._id}`}
+                      >
+                        Review
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <Card title="Recent Assigned Submissions" subtitle="Status and submission date are updated from the live database.">
         {submissions.length === 0 ? (

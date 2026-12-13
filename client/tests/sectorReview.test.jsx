@@ -60,6 +60,7 @@ const submission = {
 describe('Sector review content editing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    submission.submissionStatus = 'UNDER_SECTOR_REVIEW';
     sectorService.fetchSectorSubmission.mockResolvedValue({
       success: true,
       data: { submission },
@@ -73,6 +74,41 @@ describe('Sector review content editing', () => {
       success: true,
       data: { logs: [] },
     });
+  });
+
+  it('starts review from the explicit Edit Submission action and enables editing', async () => {
+    const user = userEvent.setup();
+    submission.submissionStatus = 'PENDING_SECTOR_VERIFICATION';
+    sectorService.submitSectorReviewAction.mockImplementation(async (_id, action) => {
+      if (action === 'START_REVIEW') {
+        submission.submissionStatus = 'UNDER_SECTOR_REVIEW';
+      }
+      return { success: true };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/sector/submissions/submission1']}>
+        <AuthProvider initialUser={sectorAdmin}>
+          <Routes>
+            <Route
+              path="/sector/submissions/:id"
+              element={<SectorSubmissionDetailPage />}
+            />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Submission' }));
+
+    await waitFor(() => {
+      expect(sectorService.submitSectorReviewAction).toHaveBeenCalledWith(
+        'submission1',
+        'START_REVIEW',
+        '',
+      );
+    });
+    expect(await screen.findByLabelText('Newsletter title')).toBeInTheDocument();
   });
 
   it('lets the assigned sector reviewer edit an event and saves it through the scoped API', async () => {
