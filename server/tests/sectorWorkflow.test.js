@@ -25,6 +25,7 @@ describe('Sector-admin newsletter verification workflow', () => {
   let otherSectorAgent;
   let adminAgent;
   let sectorAdmin;
+  let otherSectorAdmin;
   let admin;
 
   beforeAll(async () => {
@@ -58,7 +59,7 @@ describe('Sector-admin newsletter verification workflow', () => {
       role: ROLES.SECTOR_ADMIN,
       accountStatus: ACCOUNT_STATUSES.ACTIVE,
     });
-    const otherSector = await User.create({
+    otherSectorAdmin = await User.create({
       departmentUnitName: 'Registrar',
       designatedCategory: 'Registrar',
       inChargeName: 'Other Reviewer',
@@ -95,7 +96,7 @@ describe('Sector-admin newsletter verification workflow', () => {
     }).expect(200);
     otherSectorAgent = request.agent(app);
     await otherSectorAgent.post('/api/auth/login').send({
-      officialEmail: otherSector.officialEmail,
+      officialEmail: otherSectorAdmin.officialEmail,
       password: 'StrongPassword#2026',
       portalRole: ROLES.SECTOR_ADMIN,
     }).expect(200);
@@ -161,6 +162,25 @@ describe('Sector-admin newsletter verification workflow', () => {
     await otherSectorAgent.get(`/api/sector/submissions/${submission._id}`).expect(404);
     const assigned = await sectorAgent.get('/api/sector/submissions').expect(200);
     expect(assigned.body.data.submissions.map((item) => item._id)).toContain(String(submission._id));
+    await sectorAgent.get(`/api/sector/submissions/${submission._id}`).expect(200);
+    await sectorAgent.get(`/api/submissions/${submission._id}/logs`).expect(200);
+    await sectorAgent.get(`/api/sector/submissions/${submission._id}/versions`).expect(200);
+  });
+
+  it('routes a newsletter to the sector administrator selected by the user', async () => {
+    const submission = await createReadyDraft();
+    await userAgent.patch(`/api/submissions/${submission._id}`)
+      .send({ designatedCategory: 'Registrar' })
+      .expect(200);
+    await submitDraft(submission._id);
+
+    const persisted = await Submission.findById(submission._id);
+    expect(persisted.designatedCategory).toBe('Registrar');
+    expect(String(persisted.sectorAdminId)).toBe(String(otherSectorAdmin._id));
+    const assigned = await otherSectorAgent.get('/api/sector/submissions').expect(200);
+    expect(assigned.body.data.submissions.map((item) => item._id))
+      .toContain(String(submission._id));
+    await sectorAgent.get(`/api/sector/submissions/${submission._id}`).expect(404);
   });
 
   it('records user and sector revisions, routes admin changes back to the sector, and publishes only after approval', async () => {

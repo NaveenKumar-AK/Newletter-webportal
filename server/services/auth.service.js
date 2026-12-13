@@ -6,12 +6,20 @@ import { getSessionPolicy, signAuthToken } from '../utils/jwt.js';
 
 const BCRYPT_SALT_ROUNDS = 12;
 
+function normalizeOfficialEmail(officialEmail) {
+  return String(officialEmail || '').trim().toLowerCase();
+}
+
 /**
  * Registers a standard USER account. Role is strictly hardcoded to USER
  * to prevent privilege escalation through public registration.
  */
 export async function registerUser(payload) {
-  const existing = await User.findOne({ officialEmail: payload.officialEmail });
+  const officialEmail = normalizeOfficialEmail(payload.officialEmail);
+  const existing = await User.findOne({ officialEmail }).collation({
+    locale: 'en',
+    strength: 2,
+  });
   if (existing) {
     throw new ApiError(409, 'An account with this official email already exists');
   }
@@ -23,7 +31,7 @@ export async function registerUser(payload) {
     designatedCategory: payload.designatedCategory,
     inChargeName: payload.inChargeName,
     designation: payload.designation,
-    officialEmail: payload.officialEmail,
+    officialEmail,
     passwordHash,
     role: ROLES.USER,
     accountStatus: ACCOUNT_STATUSES.ACTIVE,
@@ -42,7 +50,10 @@ export async function registerUser(payload) {
  * Enforces portalRole separation when specified by login endpoint/client.
  */
 export async function loginUser({ officialEmail, password, rememberMe = false, portalRole }) {
-  const user = await User.findOne({ officialEmail }).select('+passwordHash');
+  const normalizedEmail = normalizeOfficialEmail(officialEmail);
+  const user = await User.findOne({ officialEmail: normalizedEmail })
+    .collation({ locale: 'en', strength: 2 })
+    .select('+passwordHash');
   if (!user) {
     throw new ApiError(401, 'Invalid email or password');
   }

@@ -103,6 +103,13 @@ describe('Module 05: Authentication, RBAC, Remember Me & Password Reset', () => 
     });
     expect(wrongPassRes.status).toBe(401);
 
+    const normalizedEmailRes = await request(app).post('/api/auth/login').send({
+      officialEmail: '  IT.HEAD@TCE.EDU  ',
+      password: 'UserPass#2026',
+      portalRole: ROLES.USER,
+    });
+    expect(normalizedEmailRes.status).toBe(200);
+
     // Remember Me = true -> 30d extended session
     const agent = request.agent(app);
     const loginRes = await agent.post('/api/auth/login').send({

@@ -460,7 +460,9 @@ export async function submitSubmissionForReview(
 }
 
 export async function getSubmissionLogsForActor(submissionId, actor) {
-  const submission = await Submission.findById(submissionId).select('_id userId');
+  const submission = await Submission.findById(submissionId).select(
+    '_id userId sectorAdminId designatedCategory',
+  );
   assertSubmissionAccess(submission, actor);
   return ReviewLog.find({ submissionId: submission._id })
     .populate('adminId', 'inChargeName designation officialEmail')

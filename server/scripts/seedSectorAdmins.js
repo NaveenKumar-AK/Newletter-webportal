@@ -59,6 +59,9 @@ async function seedSectorAdmins() {
         if (existingForSector.officialEmail !== officialEmail) {
           throw new Error(`A different sector administrator is already provisioned for ${account.designatedCategory}.`);
         }
+        existingForSector.passwordHash = await bcrypt.hash(account.password, 12);
+        existingForSector.accountStatus = ACCOUNT_STATUSES.ACTIVE;
+        await existingForSector.save();
         continue;
       }
 
