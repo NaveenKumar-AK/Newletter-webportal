@@ -49,12 +49,12 @@ export const unitDetailsSchema = z.object({
       if (words < YEAR_AT_A_GLANCE_MIN_WORDS) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Year at a Glance must be at least ${YEAR_AT_A_GLANCE_MIN_WORDS} words (currently ${words} words).`,
+          message: `Year Highlights - JAN 2026 - DEC 2026 must be at least ${YEAR_AT_A_GLANCE_MIN_WORDS} words (currently ${words} words).`,
         });
       } else if (words > YEAR_AT_A_GLANCE_MAX_WORDS) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Year at a Glance cannot exceed ${YEAR_AT_A_GLANCE_MAX_WORDS} words (currently ${words} words).`,
+          message: `Year Highlights - JAN 2026 - DEC 2026 cannot exceed ${YEAR_AT_A_GLANCE_MAX_WORDS} words (currently ${words} words).`,
         });
       }
     }),
@@ -99,43 +99,53 @@ export const eventFormSchema = z.object({
     .max(1000, 'Outcome cannot exceed 1000 characters'),
 });
 
+export const ACHIEVEMENT_CATEGORIES = [
+  'Student Achievement',
+  'Faculty Achievement',
+  'Participation / Workshop / Training',
+  'Institutional / Departmental Activity',
+  'Research / Patent / Publication',
+  'Outreach / Extension Activity',
+  'Award / Recognition',
+  'Other',
+];
+
 export const achievementFormSchema = z.object({
   achievementTitle: z
     .string()
     .trim()
-    .min(2, 'Achievement Title is required (minimum 2 characters)')
-    .max(200, 'Achievement Title cannot exceed 200 characters'),
-  date: validDateStringSchema,
-  recipientName: z
+    .min(2, 'Achievement / Activity Title is required (minimum 2 characters)')
+    .max(200, 'Achievement / Activity Title cannot exceed 200 characters'),
+  dateOrPeriod: z
     .string()
     .trim()
-    .min(2, 'Recipient Name is required')
-    .max(150, 'Recipient Name cannot exceed 150 characters'),
-  designation: z
-    .string()
-    .trim()
-    .min(2, 'Designation is required')
-    .max(150, 'Designation cannot exceed 150 characters'),
-  awardingInstitution: z
-    .string()
-    .trim()
-    .min(2, 'Awarding Institution / Body is required')
-    .max(200, 'Awarding Institution / Body cannot exceed 200 characters'),
-  rankPrize: z
-    .string()
-    .trim()
-    .min(1, 'Rank / Prize is required')
-    .max(150, 'Rank / Prize cannot exceed 150 characters'),
-  place: z
-    .string()
-    .trim()
-    .min(2, 'Place is required')
-    .max(150, 'Place cannot exceed 150 characters'),
+    .min(1, 'Date or Reporting Period is required')
+    .max(150, 'Date or Reporting Period cannot exceed 150 characters'),
   description: z
     .string()
     .trim()
-    .min(2, 'Achievement Description is required')
-    .max(1500, 'Achievement Description cannot exceed 1500 characters'),
+    .min(2, 'Description / Details is required (minimum 2 characters)')
+    .max(1500, 'Description / Details cannot exceed 1500 characters'),
+  achievementCategory: z.string().trim().max(150).optional().default(''),
+  studentsParticipated: z.string().trim().max(100).optional().default(''),
+  facultyParticipated: z.string().trim().max(100).optional().default(''),
+  participantsBeneficiaries: z.string().trim().max(200).optional().default(''),
+  organisedBy: z.string().trim().max(200).optional().default(''),
+  awardingInstitution: z.string().trim().max(200).optional().default(''),
+  awardRecognitionDetails: z.string().trim().max(300).optional().default(''),
+  rankPosition: z.string().trim().max(150).optional().default(''),
+  prizeDetails: z.string().trim().max(200).optional().default(''),
+  place: z.string().trim().max(150).optional().default(''),
+  keyPersons: z.string().trim().max(300).optional().default(''),
+  additionalRemarks: z.string().trim().max(500).optional().default(''),
+});
+
+export const eventPhotographFormSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(2, 'Photograph Title is required (minimum 2 characters)')
+    .max(200, 'Photograph Title cannot exceed 200 characters'),
 });
 
 export const photographFormSchema = z.object({
@@ -143,8 +153,8 @@ export const photographFormSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(2, 'Event Title is required (minimum 2 characters)')
-    .max(200, 'Event Title cannot exceed 200 characters'),
+    .min(2, 'Photograph Title is required (minimum 2 characters)')
+    .max(200, 'Photograph Title cannot exceed 200 characters'),
   venue: z
     .string()
     .trim()
@@ -176,30 +186,25 @@ export const photographFormSchema = z.object({
 
 export const CHART_TYPE_OPTIONS = ['Bar Chart', 'Line Graph', 'Pie / Doughnut Chart'];
 
-export const SUGGESTED_INDICATORS = [
-  'Workshops / Guest Lectures',
-  'Publications / Patents',
-  'Student Achievements',
-  'Research Grants',
+export const ACHIEVEMENT_CHART_TOPICS = [
+  'Student participation',
+  'Faculty participation',
+  'Programme attendance',
+  'Department achievements',
+  'Research activities',
+  'Other relevant institutional statistics',
 ];
 
-export const statisticalRowFormSchema = z.object({
-  tableTitle: z.string().trim().min(2, 'Table Title is required').max(200),
-  reportingPeriod: z.string().trim().min(2, 'Reporting Period is required').max(150),
-  indicator: z.string().trim().min(2, 'Indicator is required').max(150),
-  value: z.string().trim().min(1, 'Value is required').max(100),
-  unit: z.string().trim().min(1, 'Unit is required').max(100),
-  verifiedSource: z.string().trim().min(2, 'Verified Source is required').max(250),
-});
-
 export const chartEntryFormSchema = z.object({
-  chartType: z.enum(CHART_TYPE_OPTIONS, {
-    errorMap: () => ({ message: 'Select a valid chart type' }),
-  }),
-  chartTitle: z.string().trim().min(2, 'Chart Title is required').max(200),
-  reportingPeriod: z.string().trim().min(2, 'Reporting Period is required').max(150),
-  units: z.string().trim().min(1, 'Units are required').max(150),
-  legend: z.string().trim().max(300).optional().default(''),
-  verifiedSource: z.string().trim().min(2, 'Verified Source is required').max(250),
-  oneLineTakeaway: z.string().trim().min(4, 'One-line takeaway is required').max(300),
+  chartType: z
+    .enum(CHART_TYPE_OPTIONS, {
+      errorMap: () => ({ message: 'Select a valid chart type' }),
+    })
+    .optional()
+    .default('Bar Chart'),
+  chartCategory: z.string().trim().max(150).optional().default(''),
+  chartTitle: z.string().trim().max(200).optional().default(''),
+  reportingPeriod: z.string().trim().max(150).optional().default(''),
+  verifiedSource: z.string().trim().max(250).optional().default(''),
+  oneLineTakeaway: z.string().trim().max(300).optional().default(''),
 });

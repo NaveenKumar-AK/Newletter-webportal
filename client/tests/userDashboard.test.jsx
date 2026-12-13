@@ -212,6 +212,6 @@ describe('Module 06: Authenticated User Dashboard', () => {
     // Sidebar link -> New Submission
     const sidebar = screen.getByRole('complementary', { name: /primary navigation/i });
     await user.click(within(sidebar).getByRole('link', { name: /new submission/i }));
-    expect(screen.getByText('Section 1: Unit Details')).toBeInTheDocument();
+    expect(screen.getByText('Session 1: Unit Details')).toBeInTheDocument();
   });
 });

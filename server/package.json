@@ -9,6 +9,7 @@
     "start": "node server.js",
     "seed:admin": "node scripts/seedAdmin.js",
     "seed:sector-admins": "node scripts/seedSectorAdmins.js",
+    "seed:dummy": "node scripts/seedDummyData.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },

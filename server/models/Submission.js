@@ -9,18 +9,22 @@ import { eventSchema } from './Event.js';
 import { achievementSchema } from './Achievement.js';
 import { photographSchema } from './Photograph.js';
 import {
+  CHART_TYPES,
+  DOCX_MIME,
+  EXCEL_MIMES,
+  PDF_MIME,
+  ALLOWED_DOCUMENT_MIMES,
+  chartEntrySchema,
+  excelAssetSchema,
+} from './NestedContent.js';
+import {
   YEAR_AT_A_GLANCE_MAX_WORDS,
   YEAR_AT_A_GLANCE_MIN_WORDS,
   isWithinWordRange,
 } from '../utils/wordCount.js';
 
-export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-export const EXCEL_MIMES = [
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-excel',
-];
+export { DOCX_MIME, EXCEL_MIMES, PDF_MIME, ALLOWED_DOCUMENT_MIMES, CHART_TYPES };
 export const SUPPORTING_DATA_OPTIONS = ['None'];
-export const CHART_TYPES = ['Bar Chart', 'Line Graph', 'Pie / Doughnut Chart'];
 
 const wordDocumentSchema = new mongoose.Schema(
   {
@@ -78,45 +82,6 @@ const statisticalTableRowSchema = new mongoose.Schema(
     value: { type: String, required: true, trim: true, maxlength: 100 },
     unit: { type: String, required: true, trim: true, maxlength: 100 },
     verifiedSource: { type: String, required: true, trim: true, maxlength: 250 },
-  },
-  { timestamps: true },
-);
-
-const excelAssetSchema = new mongoose.Schema(
-  {
-    originalFileName: { type: String, required: true, trim: true },
-    fileUrl: { type: String, required: true, trim: true },
-    publicId: { type: String, required: true, trim: true },
-    mimeType: {
-      type: String,
-      required: true,
-      enum: EXCEL_MIMES,
-    },
-    fileSize: {
-      type: Number,
-      required: true,
-      min: 1,
-      max: [15 * 1024 * 1024, 'Chart Excel file cannot exceed 15 MB'],
-    },
-    uploadedAt: { type: Date, default: Date.now },
-  },
-  { _id: false },
-);
-
-const chartEntrySchema = new mongoose.Schema(
-  {
-    chartType: {
-      type: String,
-      required: true,
-      enum: CHART_TYPES,
-    },
-    chartTitle: { type: String, required: true, trim: true, maxlength: 200 },
-    reportingPeriod: { type: String, required: true, trim: true, maxlength: 150 },
-    units: { type: String, required: true, trim: true, maxlength: 150 },
-    legend: { type: String, trim: true, default: '', maxlength: 300 },
-    verifiedSource: { type: String, required: true, trim: true, maxlength: 250 },
-    oneLineTakeaway: { type: String, required: true, trim: true, maxlength: 300 },
-    excelFile: { type: excelAssetSchema, required: true },
   },
   { timestamps: true },
 );
@@ -235,7 +200,7 @@ const submissionSchema = new mongoose.Schema(
             YEAR_AT_A_GLANCE_MAX_WORDS,
           );
         },
-        message: `Year at a Glance must be between ${YEAR_AT_A_GLANCE_MIN_WORDS} and ${YEAR_AT_A_GLANCE_MAX_WORDS} words before submission`,
+        message: `Year Highlights - JAN 2026 - DEC 2026 must be between ${YEAR_AT_A_GLANCE_MIN_WORDS} and ${YEAR_AT_A_GLANCE_MAX_WORDS} words before submission`,
       },
     },
     events: {

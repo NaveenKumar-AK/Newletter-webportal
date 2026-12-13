@@ -312,17 +312,17 @@ describe('Module 12: Admin Dashboard, Department Management, Submission Review &
     renderAdminApp([`/admin/submissions/${subId}`]);
 
     expect(await screen.findByText('A. Unit Details')).toBeInTheDocument();
-    expect(screen.getByText('B. Events')).toBeInTheDocument();
-    expect(screen.getByText('Smart Grid Conclave')).toBeInTheDocument();
-    expect(screen.getByText('C. Achievements')).toBeInTheDocument();
-    expect(screen.getByText('Best Research Award')).toBeInTheDocument();
+    expect(screen.getByText('B. Events and Related Content')).toBeInTheDocument();
+    expect(screen.getByText(/Smart Grid Conclave/)).toBeInTheDocument();
+    expect(screen.getByText('C. Achievements and Related Content')).toBeInTheDocument();
+    expect(screen.getByText(/Best Research Award/)).toBeInTheDocument();
     expect(
-      screen.getByText('D & E. Photograph Details & Uploaded Original Photographs'),
+      screen.getByText('Legacy Photograph Details & Uploaded Original Photographs'),
     ).toBeInTheDocument();
-    expect(screen.getByText('F. Word Document')).toBeInTheDocument();
+    expect(screen.getByText('Legacy Word Document')).toBeInTheDocument();
     expect(screen.getByText('EEE_2026.docx')).toBeInTheDocument();
-    expect(screen.getByText('G. Supporting Data')).toBeInTheDocument();
-    expect(screen.getByText('H. Verification Statement')).toBeInTheDocument();
+    expect(screen.getByText('Legacy Supporting Data')).toBeInTheDocument();
+    expect(screen.getByText('D. Verification Statement')).toBeInTheDocument();
     expect(screen.getByText('Verified & Confirmed')).toBeInTheDocument();
 
     // Preview photo modal
@@ -335,6 +335,8 @@ describe('Module 12: Admin Dashboard, Department Management, Submission Review &
       expect(adminService.fetchAdminAuthorizedDownload).toHaveBeenCalledWith(subId, 'word', {
         itemId: undefined,
         slot: undefined,
+        parentType: undefined,
+        parentId: undefined,
       });
     });
 
@@ -343,6 +345,8 @@ describe('Module 12: Admin Dashboard, Department Management, Submission Review &
       expect(adminService.fetchAdminAuthorizedDownload).toHaveBeenCalledWith(subId, 'photograph', {
         itemId: 'ph1',
         slot: 0,
+        parentType: undefined,
+        parentId: undefined,
       });
     });
   });

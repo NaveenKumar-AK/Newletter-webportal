@@ -69,6 +69,94 @@ export async function inspectPhotographFile(file) {
   return response.data;
 }
 
+// Nested Event & Achievement attachment helpers
+export async function uploadNestedPhotograph(
+  collection,
+  submissionId,
+  itemId,
+  formData,
+  onUploadProgress,
+) {
+  const response = await api.post(
+    `/${collection}/${submissionId}/${itemId}/photographs/upload`,
+    formData,
+    { ...MULTIPART_UPLOAD_OPTIONS, onUploadProgress },
+  );
+  return response.data;
+}
+
+export async function updateNestedPhotograph(
+  collection,
+  submissionId,
+  itemId,
+  photoId,
+  formData,
+  onUploadProgress,
+) {
+  const response = await api.patch(
+    `/${collection}/${submissionId}/${itemId}/photographs/${photoId}/upload`,
+    formData,
+    { ...MULTIPART_UPLOAD_OPTIONS, onUploadProgress },
+  );
+  return response.data;
+}
+
+export async function removeNestedPhotograph(collection, submissionId, itemId, photoId) {
+  const response = await api.delete(
+    `/${collection}/${submissionId}/${itemId}/photographs/${photoId}`,
+  );
+  return response.data;
+}
+
+export async function uploadNestedDocument(
+  collection,
+  submissionId,
+  itemId,
+  file,
+  title = '',
+  onUploadProgress,
+) {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (title) formData.append('title', title);
+  const response = await api.post(
+    `/${collection}/${submissionId}/${itemId}/documents`,
+    formData,
+    { ...MULTIPART_UPLOAD_OPTIONS, onUploadProgress },
+  );
+  return response.data;
+}
+
+export async function removeNestedDocument(collection, submissionId, itemId, docId) {
+  const response = await api.delete(
+    `/${collection}/${submissionId}/${itemId}/documents/${docId}`,
+  );
+  return response.data;
+}
+
+export async function addNestedChart(
+  collection,
+  submissionId,
+  itemId,
+  formData,
+  onUploadProgress,
+) {
+  const response = await api.post(
+    `/${collection}/${submissionId}/${itemId}/charts`,
+    formData,
+    { ...MULTIPART_UPLOAD_OPTIONS, onUploadProgress },
+  );
+  return response.data;
+}
+
+export async function removeNestedChart(collection, submissionId, itemId, chartId) {
+  const response = await api.delete(
+    `/${collection}/${submissionId}/${itemId}/charts/${chartId}`,
+  );
+  return response.data;
+}
+
+// Legacy global photo/document exports retained for compatibility with older modules/tests
 export async function uploadPhotographEntry(submissionId, formData, onUploadProgress) {
   const response = await api.post(`/photographs/${submissionId}/upload`, formData, {
     ...MULTIPART_UPLOAD_OPTIONS,
@@ -150,9 +238,20 @@ export async function removeChartEntry(submissionId, chartId) {
   return response.data;
 }
 
-export async function fetchDocumentDownloadInfo(submissionId, assetType, itemId) {
-  const params = itemId ? { itemId } : undefined;
-  const response = await api.get(`/documents/${submissionId}/download/${assetType}`, { params });
+export async function fetchDocumentDownloadInfo(
+  submissionId,
+  assetType,
+  itemId,
+  { parentType, parentId, slot } = {},
+) {
+  const params = {};
+  if (itemId) params.itemId = itemId;
+  if (parentType) params.parentType = parentType;
+  if (parentId) params.parentId = parentId;
+  if (slot !== undefined) params.slot = slot;
+  const response = await api.get(`/documents/${submissionId}/download/${assetType}`, {
+    params: Object.keys(params).length > 0 ? params : undefined,
+  });
   return response.data;
 }
 
@@ -162,7 +261,7 @@ export async function submitFinalSubmission(submissionId, payload = {}) {
   const response = await api.post(
     `/submissions/${submissionId}/submit`,
     { verificationConfirmed, ...(idempotencyKey ? { idempotencyKey } : {}) },
-    headers ? { headers } : undefined
+    headers ? { headers } : undefined,
   );
   return response.data;
 }

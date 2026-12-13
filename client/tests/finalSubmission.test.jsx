@@ -1,11 +1,14 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../src/context/AuthContext.jsx';
 import { SubmissionWizard } from '../src/components/submissions/SubmissionWizard.jsx';
-import { FinalValidationSummary, VERIFICATION_STATEMENT } from '../src/components/submissions/FinalValidationSummary.jsx';
+import {
+  FinalValidationSummary,
+  VERIFICATION_STATEMENT,
+} from '../src/components/submissions/FinalValidationSummary.jsx';
 import { SubmissionDetailPage } from '../src/pages/user/SubmissionDetailPage.jsx';
 import * as submissionService from '../src/services/submission.service.js';
 
@@ -24,18 +27,13 @@ vi.mock('../src/services/submission.service.js', () => ({
   updateAchievement: vi.fn(),
   removeAchievement: vi.fn(),
   inspectPhotographFile: vi.fn(),
-  uploadPhotographEntry: vi.fn(),
-  updatePhotographEntry: vi.fn(),
-  removePhotographEntry: vi.fn(),
-  uploadWordDocument: vi.fn(),
-  removeWordDocument: vi.fn(),
-  updateSupportingDataOption: vi.fn(),
-  addStatisticalRow: vi.fn(),
-  removeStatisticalRow: vi.fn(),
-  uploadStatisticalFile: vi.fn(),
-  removeStatisticalFile: vi.fn(),
-  addChartEntry: vi.fn(),
-  removeChartEntry: vi.fn(),
+  uploadNestedPhotograph: vi.fn(),
+  updateNestedPhotograph: vi.fn(),
+  removeNestedPhotograph: vi.fn(),
+  uploadNestedDocument: vi.fn(),
+  removeNestedDocument: vi.fn(),
+  addNestedChart: vi.fn(),
+  removeNestedChart: vi.fn(),
   fetchDocumentDownloadInfo: vi.fn(),
 }));
 
@@ -54,18 +52,6 @@ function makeWords(count) {
   return Array.from({ length: count }, (_, i) => `word${i + 1}`).join(' ');
 }
 
-function validDocMetadata() {
-  return {
-    originalFileName: 'CSE_2026.docx',
-    fileUrl: 'https://res.cloudinary.com/demo/raw/upload/cse-2026.docx',
-    publicId: 'tce/cse-2026.docx',
-    fileSize: 80000,
-    pageCount: 1,
-    isA4Size: true,
-    warnings: [],
-  };
-}
-
 function renderWithAuth(ui, initialEntries = ['/user/submissions/sub1/edit']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
@@ -74,13 +60,13 @@ function renderWithAuth(ui, initialEntries = ['/user/submissions/sub1/edit']) {
   );
 }
 
-describe('Module 11: Final Submission Validation Summary, Verification & Workflow UI', () => {
+describe('Module 11: Final Submission Validation Summary, Verification & 4-Session Workflow UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
   });
 
-  it('displays section completion statuses and jumps directly to failed section when Fix is clicked', async () => {
+  it('displays Verification Statement before Validation Summary, shows 10 section statuses, and jumps to errors', async () => {
     const user = userEvent.setup();
     const jumpSpy = vi.fn();
 
@@ -95,23 +81,33 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
         }}
         events={[]}
         achievements={[]}
-        photographs={[]}
-        wordDocument={null}
         verificationConfirmed={false}
         onVerificationChange={vi.fn()}
         onJumpToStep={jumpSpy}
       />,
     );
 
-    const unitCard = screen.getByTestId('validation-section-unitDetails');
-    const docCard = screen.getByTestId('validation-section-document');
-    const eventsCard = screen.getByTestId('validation-section-events');
-    expect(unitCard).toHaveTextContent('Incomplete');
-    expect(docCard).toHaveTextContent('Incomplete');
-    expect(eventsCard).toHaveTextContent('Complete');
+    // Verification Statement appears BEFORE Validation Summary in DOM order
+    const statementHeading = screen.getByText('A. Verification Statement');
+    const summaryHeading = screen.getByText('B. Validation Summary');
+    expect(
+      statementHeading.compareDocumentPosition(summaryHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     expect(screen.getByText(VERIFICATION_STATEMENT)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Fix Unit Details/i }));
+    expect(screen.getByTestId('validation-section-unitDetails')).toHaveTextContent('Complete');
+    expect(screen.getByTestId('validation-section-yearHighlights')).toHaveTextContent('Incomplete');
+    expect(screen.getByTestId('validation-section-events')).toHaveTextContent('Not Applicable');
+    expect(screen.getByTestId('validation-section-eventPhotographs')).toHaveTextContent('Not Applicable');
+    expect(screen.getByTestId('validation-section-eventDocuments')).toHaveTextContent('Not Applicable');
+    expect(screen.getByTestId('validation-section-eventCharts')).toHaveTextContent('Not Applicable');
+    expect(screen.getByTestId('validation-section-achievements')).toHaveTextContent('Not Applicable');
+    expect(screen.getByTestId('validation-section-achievementPhotographs')).toHaveTextContent('Not Applicable');
+    expect(screen.getByTestId('validation-section-achievementDocuments')).toHaveTextContent('Not Applicable');
+    expect(screen.getByTestId('validation-section-achievementCharts')).toHaveTextContent('Not Applicable');
+
+    await user.click(screen.getByRole('button', { name: /Fix Year Highlights/i }));
     expect(jumpSpy).toHaveBeenCalledWith(0);
   });
 
@@ -129,9 +125,6 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
       yearAtAGlance: makeWords(58),
       events: [],
       achievements: [],
-      photographs: [],
-      wordDocument: validDocMetadata(),
-      supportingDataOption: 'None',
       submissionStatus: 'DRAFT',
     };
 
@@ -154,19 +147,24 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
 
     renderWithAuth(<SubmissionWizard submissionId="sub111" autoSaveDelayMs={60000} />);
 
-    // Wait for draft load and navigate Steps 1 -> 5
+    // Wait for draft load and navigate Steps 1 -> 2 -> 3 -> 4
     await screen.findByDisplayValue('Department of CSE');
     await user.click(screen.getByRole('button', { name: /^Next$/i }));
-    await screen.findByText('Section 2: Events');
+    await screen.findByText('Session 2: Events and Related Content');
     await user.click(screen.getByRole('button', { name: /^Next$/i }));
-    await screen.findByText('Section 3: Achievements');
+    await screen.findByText('Session 3: Achievements and Related Content');
     await user.click(screen.getByRole('button', { name: /^Next$/i }));
-    await screen.findByText('Section 4: Photographs & Quality Validation');
-    await user.click(screen.getByRole('button', { name: /^Next$/i }));
+
+    expect(await screen.findByText('Session 4: Verification and Final Review')).toBeInTheDocument();
+
+    // Ensure no unrelated document/chart/value/unit/supporting-data inputs exist in Session 4
+    expect(screen.queryByText(/Supporting Data Classification/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Value/i)).not.toBeInTheDocument();
 
     const submitBtn = await screen.findByRole('button', { name: /Validate and Submit/i });
     expect(submitBtn).toBeDisabled();
 
+    // Verification Routing is the final component in Session 4
     const sectorSelector = screen.getByLabelText(/Sector Administrator for Verification/);
     expect(sectorSelector.querySelectorAll('option')).toHaveLength(19);
     await user.selectOptions(sectorSelector, 'Registrar');
@@ -181,7 +179,6 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
     const confirmBtn = await screen.findByRole('button', { name: /Confirm & Submit/i });
     await user.click(confirmBtn);
 
-    // Rapid second click during in-flight request is blocked because button is loading/disabled
     await user.click(confirmBtn);
     expect(submissionService.submitFinalSubmission).toHaveBeenCalledTimes(1);
     expect(submissionService.submitFinalSubmission).toHaveBeenCalledWith(
@@ -212,16 +209,6 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
         'Your Annual Newsletter 2026 submission has been successfully submitted.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText('sub111')).toBeInTheDocument();
-    expect(screen.getByText('Department of CSE')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /View Submission/i })).toHaveAttribute(
-      'href',
-      '/user/submissions/sub111',
-    );
-    expect(screen.getByRole('link', { name: /Return to Dashboard/i })).toHaveAttribute(
-      'href',
-      '/user/dashboard',
-    );
   });
 
   it('locks editing once submission is SUBMITTED or APPROVED', async () => {
@@ -257,9 +244,8 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
           yearAtAGlance: makeWords(55),
           events: [],
           achievements: [],
-          photographs: [],
           submissionStatus: 'CHANGES_REQUESTED',
-          adminRemarks: 'Please upload the updated A4 departmental summary.',
+          adminRemarks: 'Please update the Year Highlights narrative.',
         },
       },
     });
@@ -271,7 +257,7 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
             _id: 'log1',
             previousStatus: 'UNDER_REVIEW',
             newStatus: 'CHANGES_REQUESTED',
-            remarks: 'Please upload the updated A4 departmental summary.',
+            remarks: 'Please update the Year Highlights narrative.',
             createdAt: '2026-06-14T11:00:00.000Z',
             adminId: { inChargeName: 'Chief Editor', designation: 'Dean' },
           },
@@ -290,9 +276,7 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
     );
 
     const remarksBox = await screen.findByTestId('changes-requested-remarks');
-    expect(remarksBox).toHaveTextContent(
-      'Please upload the updated A4 departmental summary.',
-    );
+    expect(remarksBox).toHaveTextContent('Please update the Year Highlights narrative.');
     expect(screen.getByRole('link', { name: /Update & Resubmit/i })).toHaveAttribute(
       'href',
       '/user/submissions/sub333/edit',

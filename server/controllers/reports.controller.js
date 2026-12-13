@@ -155,7 +155,7 @@ export const exportExcel = asyncHandler(async (req, res) => {
       headers: [
         'Department / Unit',
         'Category',
-        'Year at a Glance',
+        'Year Highlights - JAN 2026 - DEC 2026',
         'Events Count',
         'Achievements Count',
         'Photographs Count',
@@ -214,7 +214,7 @@ export const exportPdf = asyncHandler(async (req, res) => {
   } else {
     consolidated.items.forEach((item, idx) => {
       lines.push({ heading: `3.${idx + 1} ${item.departmentUnit} (${item.designatedCategory})` });
-      lines.push(`Year at a Glance: ${item.yearAtAGlance}`);
+      lines.push(`Year Highlights - JAN 2026 - DEC 2026: ${item.yearAtAGlance}`);
       lines.push(
         `Events (${item.events.length}): ${
           item.events.map((e) => `${e.title} [${e.venue}]`).join('; ') || 'None reported'
@@ -222,8 +222,12 @@ export const exportPdf = asyncHandler(async (req, res) => {
       );
       lines.push(
         `Achievements (${item.achievements.length}): ${
-          item.achievements.map((a) => `${a.achievementTitle} - ${a.recipientName} (${a.rankPrize})`).join('; ') ||
-          'None reported'
+          item.achievements
+            .map((a) => {
+              const suffix = [a.recipientName, a.rankPrize].filter(Boolean).join(' - ');
+              return suffix ? `${a.achievementTitle} (${suffix})` : a.achievementTitle;
+            })
+            .join('; ') || 'None reported'
         }`,
       );
       lines.push(`Photographs (${item.photographs.length}): ${item.photographs.map((p) => p.title).join('; ') || 'None reported'}`);

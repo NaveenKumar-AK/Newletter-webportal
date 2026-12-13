@@ -65,10 +65,16 @@ export async function downloadAdminReportExport(format, params = {}) {
   return response.data;
 }
 
-export async function fetchAdminAuthorizedDownload(submissionId, assetType, { itemId, slot } = {}) {
+export async function fetchAdminAuthorizedDownload(
+  submissionId,
+  assetType,
+  { itemId, slot, parentType, parentId } = {},
+) {
   const params = {};
   if (itemId) params.itemId = itemId;
   if (slot !== undefined) params.slot = slot;
+  if (parentType) params.parentType = parentType;
+  if (parentId) params.parentId = parentId;
   const response = await api.get(`/documents/${submissionId}/download/${assetType}`, { params });
   return response.data;
 }

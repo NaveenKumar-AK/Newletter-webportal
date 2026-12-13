@@ -116,7 +116,7 @@ describe('Module 1: Frontend Portal Shell & Branding', () => {
     expect(
       screen.getByText('Newsletter 2026 Content & Quality Standards'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Year at a Glance')).toBeInTheDocument();
+    expect(screen.getByText('Year Highlights - JAN 2026 - DEC 2026')).toBeInTheDocument();
     expect(screen.getByText('Photographs & Captions')).toBeInTheDocument();
     expect(screen.getByText(/DPI metadata alone cannot guarantee physical print sharpness/i)).toBeInTheDocument();
   });

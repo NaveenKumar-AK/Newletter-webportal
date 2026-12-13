@@ -1,8 +1,9 @@
 import JSZip from 'jszip';
 import path from 'node:path';
-import { DOCX_MIME, EXCEL_MIMES } from '../models/Submission.js';
+import { DOCX_MIME, EXCEL_MIMES, PDF_MIME } from '../models/Submission.js';
 
 export const MAX_DOCX_BYTES = 10 * 1024 * 1024;
+export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_EXCEL_BYTES = 15 * 1024 * 1024;
 
 // A4 in OOXML twips (210mm x 297mm ≈ 11906 x 16838 twips)
@@ -202,6 +203,68 @@ export async function inspectStatisticalSourceFile(buffer, originalFilename = ''
   return {
     valid: false,
     errors: ['Unsupported statistical file format. Upload an editable .docx, .xlsx, or .xls file.'],
+    warnings: [],
+    metadata: null,
+  };
+}
+
+/**
+ * Validates a PDF (.pdf) buffer using extension, MIME, size, and %PDF- signature.
+ */
+export async function inspectPdfDocument(buffer, originalFilename = '', mimeType = '') {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    return { valid: false, errors: ['Uploaded PDF document is empty.'], warnings: [], metadata: null };
+  }
+
+  const errors = [];
+  if (!hasValidExtension(originalFilename, ['.pdf'])) {
+    errors.push('Invalid file extension. Only .pdf files are accepted for PDF uploads.');
+  }
+  if (mimeType && mimeType !== PDF_MIME) {
+    errors.push('Invalid MIME type. Please upload a valid PDF document.');
+  }
+  if (buffer.length > MAX_PDF_BYTES) {
+    errors.push('PDF document file size cannot exceed 10 MB.');
+  }
+  if (errors.length === 0 && !buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+    errors.push('Corrupted or invalid PDF file. Missing PDF header.');
+  }
+
+  if (errors.length > 0) {
+    return { valid: false, errors, warnings: [], metadata: null };
+  }
+
+  return {
+    valid: true,
+    errors: [],
+    warnings: [],
+    metadata: {
+      originalFileName: originalFilename,
+      mimeType: PDF_MIME,
+      fileSize: buffer.length,
+      pageCount: null,
+      isA4Size: null,
+    },
+  };
+}
+
+/**
+ * Validates related documents attached to an Event or Achievement (.docx, .xlsx, .xls, .pdf).
+ */
+export async function inspectRelatedDocument(buffer, originalFilename = '', mimeType = '') {
+  const ext = path.extname(String(originalFilename || '')).toLowerCase();
+  if (ext === '.docx') {
+    return inspectDocxDocument(buffer, originalFilename, mimeType);
+  }
+  if (ext === '.xlsx' || ext === '.xls') {
+    return inspectExcelWorkbook(buffer, originalFilename, mimeType);
+  }
+  if (ext === '.pdf') {
+    return inspectPdfDocument(buffer, originalFilename, mimeType);
+  }
+  return {
+    valid: false,
+    errors: ['Unsupported document format. Accepted formats: .docx, .xlsx, .xls, or .pdf.'],
     warnings: [],
     metadata: null,
   };

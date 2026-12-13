@@ -39,6 +39,27 @@ const requiredValidDateSchema = z.preprocess(
     ),
 );
 
+const optionalValidDateSchema = z.preprocess(
+  (val) => {
+    if (val === '' || val === null || val === undefined) return null;
+    return val;
+  },
+  z
+    .union([
+      z.null(),
+      z.coerce
+        .date({ invalid_type_error: 'Please provide a valid date' })
+        .refine(
+          (date) => {
+            const year = date.getUTCFullYear();
+            return year >= 2020 && year <= 2030;
+          },
+          { message: 'Date must fall between 2020 and 2030' },
+        ),
+    ])
+    .optional(),
+);
+
 export const eventInputSchema = z.object({
   date: requiredValidDateSchema,
   title: z.string().trim().min(2, 'Event title is required').max(200),
@@ -54,24 +75,74 @@ export const eventInputSchema = z.object({
   outcome: z.string().trim().min(2, 'Event outcome is required').max(1000),
 });
 
-export const achievementInputSchema = z.object({
-  achievementTitle: z.string().trim().min(2, 'Achievement title is required').max(200),
-  date: requiredValidDateSchema,
-  recipientName: z.string().trim().min(2, 'Recipient name is required').max(150),
-  designation: z.string().trim().min(2, 'Designation is required').max(150),
-  awardingInstitution: z
-    .string()
-    .trim()
-    .min(2, 'Awarding institution / body is required')
-    .max(200),
-  rankPrize: z.string().trim().min(1, 'Rank / Prize is required').max(150),
-  place: z.string().trim().min(2, 'Place is required').max(150),
-  description: z.string().trim().min(2, 'Achievement description is required').max(1500),
+const achievementFieldsShape = {
+  achievementTitle: z.string().trim().min(2, 'Achievement / Activity Title is required').max(200),
+  date: optionalValidDateSchema,
+  reportingPeriod: z.string().trim().max(150).optional().default(''),
+  dateOrPeriod: z.string().trim().max(150).optional(),
+  description: z.string().trim().min(2, 'Description / Details is required').max(1500),
+  achievementCategory: z.string().trim().max(150).optional().default(''),
+  studentsParticipated: z.union([z.string().trim().max(100), z.number()]).optional().default('').transform((v) => String(v ?? '')),
+  facultyParticipated: z.union([z.string().trim().max(100), z.number()]).optional().default('').transform((v) => String(v ?? '')),
+  participantsBeneficiaries: z.string().trim().max(200).optional().default(''),
+  organisedBy: z.string().trim().max(200).optional().default(''),
+  awardingInstitution: z.string().trim().max(200).optional().default(''),
+  awardRecognitionDetails: z.string().trim().max(300).optional().default(''),
+  rankPosition: z.string().trim().max(150).optional().default(''),
+  prizeDetails: z.string().trim().max(200).optional().default(''),
+  place: z.string().trim().max(150).optional().default(''),
+  keyPersons: z.string().trim().max(300).optional().default(''),
+  additionalRemarks: z.string().trim().max(500).optional().default(''),
+  // Legacy optional fields
+  recipientName: z.string().trim().max(150).optional().default(''),
+  designation: z.string().trim().max(150).optional().default(''),
+  rankPrize: z.string().trim().max(150).optional().default(''),
+};
+
+function normalizeAchievementDateOrPeriod(data) {
+  const result = { ...data };
+  const rawPeriod = (result.dateOrPeriod ?? result.reportingPeriod ?? '').trim();
+  if (result.dateOrPeriod !== undefined) {
+    delete result.dateOrPeriod;
+    result.reportingPeriod = rawPeriod;
+    if (!result.date && /^\d{4}-\d{2}-\d{2}$/.test(rawPeriod)) {
+      const parsed = new Date(rawPeriod);
+      if (!Number.isNaN(parsed.getTime())) {
+        result.date = parsed;
+      }
+    }
+  }
+  return result;
+}
+
+export const achievementInputSchema = z
+  .object(achievementFieldsShape)
+  .superRefine((data, ctx) => {
+    const hasDate = Boolean(data.date);
+    const hasPeriod = Boolean((data.reportingPeriod || data.dateOrPeriod || '').trim());
+    if (!hasDate && !hasPeriod) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reportingPeriod'],
+        message: 'Date or Reporting Period is required',
+      });
+    }
+  })
+  .transform(normalizeAchievementDateOrPeriod);
+
+export const achievementUpdateSchema = z
+  .object(achievementFieldsShape)
+  .partial()
+  .transform(normalizeAchievementDateOrPeriod);
+
+export const eventPhotographMetadataSchema = z.object({
+  title: z.string().trim().min(2, 'Photograph Title is required').max(200),
+  reviewWarningNote: z.string().trim().max(500).optional().default(''),
 });
 
 export const photographMetadataSchema = z.object({
   date: requiredValidDateSchema,
-  title: z.string().trim().min(2, 'Event Title is required').max(200),
+  title: z.string().trim().min(2, 'Photograph Title is required').max(200),
   venue: z.string().trim().min(2, 'Venue is required').max(200),
   namesAndDesignations: z
     .string()
@@ -168,17 +239,22 @@ export const statisticalRowInputSchema = z
 
 export const chartEntryInputSchema = z
   .object({
-    chartType: z.enum(CHART_TYPES, {
-      errorMap: () => ({ message: 'Select Bar Chart, Line Graph, or Pie / Doughnut Chart' }),
-    }),
-    chartTitle: z.string().trim().min(2, 'Chart Title is required').max(200),
-    reportingPeriod: z.string().trim().min(2, 'Reporting Period is required').max(150),
-    units: z.string().trim().min(1, 'Units are required').max(150),
-    legend: z.string().trim().max(300).optional().default(''),
-    verifiedSource: z.string().trim().min(2, 'Verified Source is required').max(250),
-    oneLineTakeaway: z.string().trim().min(4, 'One-line takeaway is required').max(300),
-  })
-  .strict();
+    chartType: z
+      .enum(CHART_TYPES, {
+        errorMap: () => ({ message: 'Select Bar Chart, Line Graph, or Pie / Doughnut Chart' }),
+      })
+      .optional()
+      .default('Bar Chart'),
+    chartCategory: z.string().trim().max(150).optional().default(''),
+    chartTitle: z.string().trim().max(200).optional().default(''),
+    reportingPeriod: z.string().trim().max(150).optional().default(''),
+    verifiedSource: z.string().trim().max(250).optional().default(''),
+    oneLineTakeaway: z.string().trim().max(300).optional().default(''),
+  });
+
+export const relatedDocumentMetadataSchema = z.object({
+  title: z.string().trim().max(200).optional().default(''),
+});
 
 export const supportingDataInputSchema = z.object({
   originalFileName: z.string().trim().min(1),
@@ -222,7 +298,7 @@ export const createSubmissionSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['yearAtAGlance'],
-        message: `Year at a Glance must be between ${YEAR_AT_A_GLANCE_MIN_WORDS} and ${YEAR_AT_A_GLANCE_MAX_WORDS} words`,
+        message: `Year Highlights - JAN 2026 - DEC 2026 must be between ${YEAR_AT_A_GLANCE_MIN_WORDS} and ${YEAR_AT_A_GLANCE_MAX_WORDS} words`,
       });
     }
   });
@@ -282,7 +358,7 @@ export const updateSubmissionSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['yearAtAGlance'],
-          message: `Year at a Glance must be between ${YEAR_AT_A_GLANCE_MIN_WORDS} and ${YEAR_AT_A_GLANCE_MAX_WORDS} words`,
+          message: `Year Highlights - JAN 2026 - DEC 2026 must be between ${YEAR_AT_A_GLANCE_MIN_WORDS} and ${YEAR_AT_A_GLANCE_MAX_WORDS} words`,
         });
       }
     }
@@ -320,8 +396,6 @@ export const reviewSubmissionSchema = z
       if (
         data.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED ||
         data.newStatus === SUBMISSION_STATUSES.REJECTED ||
-        data.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN ||
-        data.newStatus === SUBMISSION_STATUSES.REJECTED_BY_ADMIN ||
         data.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN ||
         data.newStatus === SUBMISSION_STATUSES.REJECTED_BY_ADMIN
       ) {

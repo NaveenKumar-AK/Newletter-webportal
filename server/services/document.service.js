@@ -302,20 +302,37 @@ export async function getAuthorizedDocumentDownload(
   assetType,
   itemId,
   slot = '0',
+  parentType = null,
+  parentId = null,
 ) {
   const submission = await Submission.findById(submissionId);
   assertSubmissionAccess(submission, actor);
+
+  const parentCollection =
+    parentType === 'event' || parentType === 'events'
+      ? 'events'
+      : parentType === 'achievement' || parentType === 'achievements'
+        ? 'achievements'
+        : null;
+  const parentItem =
+    parentCollection && parentId ? submission[parentCollection]?.id(parentId) : null;
 
   let asset = null;
   if (assetType === 'word') {
     asset = submission.wordDocument;
   } else if (assetType === 'statistical') {
     asset = submission.statisticalFile;
+  } else if (assetType === 'document' && parentItem && itemId) {
+    asset = parentItem.documents?.id(itemId) || null;
   } else if (assetType === 'chart' && itemId) {
-    const chart = submission.chartEntries.id(itemId);
+    const chart = parentItem
+      ? parentItem.charts?.id(itemId)
+      : submission.chartEntries?.id(itemId);
     asset = chart?.excelFile || null;
   } else if (assetType === 'photograph' && itemId) {
-    const photo = submission.photographs.id(itemId);
+    const photo = parentItem
+      ? parentItem.photographs?.id(itemId)
+      : submission.photographs?.id(itemId);
     if (photo) {
       const target =
         String(slot) === '1' && photo.additionalOriginalFiles?.[0]?.originalFileUrl
@@ -373,6 +390,10 @@ export async function getAuthorizedDocumentFile(fileId, actor) {
             { 'wordDocument.publicId': String(file._id) },
             { 'statisticalFile.publicId': String(file._id) },
             { 'chartEntries.excelFile.publicId': String(file._id) },
+            { 'events.documents.publicId': String(file._id) },
+            { 'events.charts.excelFile.publicId': String(file._id) },
+            { 'achievements.documents.publicId': String(file._id) },
+            { 'achievements.charts.excelFile.publicId': String(file._id) },
           ],
         }).select('userId sectorAdminId designatedCategory');
 

@@ -109,7 +109,7 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
     return sectorAgent;
   }
 
-  it('rejects submission without verification checkbox or missing Year at a Glance / Word document', async () => {
+  it('rejects submission without verification checkbox or invalid Year Highlights', async () => {
     const userAgent = await registerAndLogin('cse11@tce.edu');
     const createRes = await userAgent.post('/api/submissions').send({
       yearAtAGlance: makeWords(25),
@@ -123,17 +123,16 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
       .send({ verificationConfirmed: false });
     expect(noVerify.status).toBe(400);
 
-    // 2. Checked verificationConfirmed, but invalid Year at a Glance & missing Word doc -> 400 with section errors
+    // 2. Checked verificationConfirmed, but invalid Year Highlights -> 400 with section error
     const incompleteSubmit = await userAgent
       .post(`/api/submissions/${submissionId}/submit`)
       .send({ verificationConfirmed: true });
     expect(incompleteSubmit.status).toBe(400);
     const errorSections = (incompleteSubmit.body.errors || []).map((e) => e.section);
-    expect(errorSections).toContain('unitDetails');
-    expect(errorSections).toContain('document');
+    expect(errorSections).toContain('yearHighlights');
   });
 
-  it('submits validly with optional 0 events/achievements, handles Idempotency-Key retries safely, and locks post-submission edits', async () => {
+  it('submits validly with optional 0 events/achievements/charts, handles Idempotency-Key retries safely, and locks post-submission edits', async () => {
     const userAgent = await registerAndLogin('it11@tce.edu', 'Department of IT');
     const otherAgent = await registerAndLogin('mech11@tce.edu', 'Department of MECH');
     await createAdminAgent();
@@ -145,11 +144,6 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
       yearAtAGlance: makeWords(58),
     });
     const submissionId = createRes.body.data.submission._id;
-
-    // Attach required one-page Word document; leave Events & Achievements empty (no artificial minimum counts)
-    await Submission.findByIdAndUpdate(submissionId, {
-      $set: { wordDocument: sampleWordDocument() },
-    });
 
     const idempotencyKey = 'idem-submit-key-001';
     const submitRes = await userAgent

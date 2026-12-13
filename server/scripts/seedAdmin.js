@@ -3,6 +3,7 @@ import { connectDatabase, disconnectDatabase } from '../config/db.js';
 import { User } from '../models/User.js';
 import { ACCOUNT_STATUSES, ROLES } from '../constants/submissionStatus.js';
 import { DESIGNATED_PERSONS } from '../constants/categories.js';
+import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from '../utils/passwordPolicy.js';
 
 /**
  * Authorized backend-only CLI script to provision an ADMIN account.
@@ -17,9 +18,9 @@ async function seedAdmin() {
   const departmentUnitName = process.env.ADMIN_DEPARTMENT?.trim() || 'Editorial Office';
   const designatedCategory = process.env.ADMIN_CATEGORY?.trim() || DESIGNATED_PERSONS[0];
 
-  if (!officialEmail || !password || password.length < 10) {
+  if (!officialEmail || !isStrongPassword(password)) {
     console.error(
-      'Missing or weak credentials. Set ADMIN_EMAIL and ADMIN_PASSWORD (min 10 chars) in environment.',
+      `Missing or weak credentials. Set ADMIN_EMAIL and ADMIN_PASSWORD (${PASSWORD_POLICY_MESSAGE}).`,
     );
     process.exit(1);
   }
@@ -34,6 +35,13 @@ async function seedAdmin() {
     const existing = await User.findOne({ officialEmail });
 
     if (existing) {
+      if (process.env.ADMIN_UPDATE_PASSWORD === 'true') {
+        existing.passwordHash = await bcrypt.hash(password, 12);
+        existing.accountStatus = ACCOUNT_STATUSES.ACTIVE;
+        await existing.save();
+        console.log(`ADMIN password updated for ${officialEmail}`);
+        return;
+      }
       console.log(`Account for ${officialEmail} already exists (role: ${existing.role}).`);
       return;
     }

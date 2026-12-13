@@ -108,11 +108,20 @@ export function AdminSubmissionDetailPage() {
     loadSubmissionDetail();
   }, [loadSubmissionDetail]);
 
-  const handleAuthorizedDownload = async (assetType, { itemId, slot, key } = {}) => {
-    const busyKey = key || `${assetType}-${itemId || 'primary'}-${slot ?? 0}`;
+  const handleAuthorizedDownload = async (
+    assetType,
+    { itemId, slot, parentType, parentId, key } = {},
+  ) => {
+    const busyKey =
+      key || `${assetType}-${parentType || 'root'}-${parentId || ''}-${itemId || 'primary'}-${slot ?? 0}`;
     setDownloadingKey(busyKey);
     try {
-      const res = await fetchAdminAuthorizedDownload(id, assetType, { itemId, slot });
+      const res = await fetchAdminAuthorizedDownload(id, assetType, {
+        itemId,
+        slot,
+        parentType,
+        parentId,
+      });
       const download = res?.data?.download;
       if (download?.fileUrl) {
         triggerDownloadUrl(resolveApiFileUrl(download.fileUrl), download.originalFileName);
@@ -223,22 +232,56 @@ export function AdminSubmissionDetailPage() {
     verificationConfirmed: Boolean(submission.verificationConfirmed),
   });
 
-  const resolvedSections = validationSummary?.sections || {
-    unitDetails: fallbackEval.sections.find((s) => s.key === 'unitDetails')?.valid ?? false,
-    events: fallbackEval.sections.find((s) => s.key === 'events')?.valid ?? false,
-    achievements: fallbackEval.sections.find((s) => s.key === 'achievements')?.valid ?? false,
-    photographs: fallbackEval.sections.find((s) => s.key === 'photographs')?.valid ?? false,
-    document: fallbackEval.sections.find((s) => s.key === 'document')?.valid ?? false,
-    verification: fallbackEval.sections.find((s) => s.key === 'verification')?.valid ?? false,
-  };
+  const resolvedSections = validationSummary?.sections || {};
+  const getValid = (key) =>
+    resolvedSections[key] !== undefined
+      ? resolvedSections[key]
+      : fallbackEval.sections.find((s) => s.key === key)?.valid ?? true;
 
   const validationItems = [
-    { key: 'unitDetails', label: 'Unit Details', valid: resolvedSections.unitDetails },
-    { key: 'events', label: 'Events', valid: resolvedSections.events },
-    { key: 'achievements', label: 'Achievements', valid: resolvedSections.achievements },
-    { key: 'photographs', label: 'Photographs', valid: resolvedSections.photographs },
-    { key: 'document', label: 'Word Document', valid: resolvedSections.document },
-    { key: 'verification', label: 'Verification', valid: resolvedSections.verification },
+    { key: 'unitDetails', label: 'Unit Details', valid: getValid('unitDetails') },
+    {
+      key: 'yearHighlights',
+      label: 'Year Highlights',
+      valid: resolvedSections.yearHighlights ?? getValid('yearHighlights'),
+    },
+    { key: 'events', label: 'Events', valid: getValid('events') },
+    {
+      key: 'eventPhotographs',
+      label: 'Event Photographs',
+      valid: resolvedSections.eventPhotographs ?? resolvedSections.photographs ?? getValid('eventPhotographs'),
+    },
+    {
+      key: 'eventDocuments',
+      label: 'Event Documents',
+      valid: resolvedSections.eventDocuments ?? getValid('eventDocuments'),
+    },
+    {
+      key: 'eventCharts',
+      label: 'Event Charts & Graphs',
+      valid: resolvedSections.eventCharts ?? true,
+    },
+    { key: 'achievements', label: 'Achievements', valid: getValid('achievements') },
+    {
+      key: 'achievementPhotographs',
+      label: 'Achievement Photographs',
+      valid: resolvedSections.achievementPhotographs ?? resolvedSections.photographs ?? getValid('achievementPhotographs'),
+    },
+    {
+      key: 'achievementDocuments',
+      label: 'Achievement Documents',
+      valid: resolvedSections.achievementDocuments ?? getValid('achievementDocuments'),
+    },
+    {
+      key: 'achievementCharts',
+      label: 'Achievement Charts & Graphs',
+      valid: resolvedSections.achievementCharts ?? true,
+    },
+    {
+      key: 'verification',
+      label: 'Verification',
+      valid: resolvedSections.verification ?? fallbackEval.verificationValid,
+    },
   ];
 
   return (
@@ -411,7 +454,7 @@ export function AdminSubmissionDetailPage() {
       {/* A. Unit Details */}
       <Card
         title="A. Unit Details"
-        subtitle="Department identification, coordinator details, and Year at a Glance narrative."
+        subtitle="Department identification, coordinator details, and Year Highlights - JAN 2026 - DEC 2026 narrative."
         action={<StatusBadge variant="info">{yearWords} words</StatusBadge>}
       >
         <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
@@ -463,7 +506,7 @@ export function AdminSubmissionDetailPage() {
 
         <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Year at a Glance
+            Year Highlights - JAN 2026 - DEC 2026
           </p>
           <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-tce-text">
             {submission.yearAtAGlance || 'No summary provided.'}
@@ -471,27 +514,29 @@ export function AdminSubmissionDetailPage() {
         </div>
       </Card>
 
-      {/* B. Events */}
+      {/* B. Events and Related Content */}
       <Card
-        title="B. Events"
-        subtitle={`${submission.events?.length || 0} departmental event(s) reported`}
+        title="B. Events and Related Content"
+        subtitle={`${submission.events?.length || 0} departmental event(s) with associated photographs, documents, and charts`}
       >
         {submission.events?.length > 0 ? (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {submission.events.map((ev, index) => (
               <div
                 key={ev._id || index}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm"
+                className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <CalendarDays className="h-4 w-4 text-tce-primary" aria-hidden="true" />
-                    <h3 className="font-semibold text-tce-primary">{ev.title}</h3>
+                    <h3 className="font-semibold text-tce-primary">
+                      {index + 1}. {ev.title}
+                    </h3>
                   </div>
                   <StatusBadge variant="neutral">{formatDisplayDate(ev.date)}</StatusBadge>
                 </div>
 
-                <dl className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
+                <dl className="grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
                   <div>
                     <dt className="font-semibold text-slate-700">Venue:</dt>
                     <dd>{ev.venue}</dd>
@@ -517,6 +562,212 @@ export function AdminSubmissionDetailPage() {
                     <dd className="text-tce-text">{ev.outcome}</dd>
                   </div>
                 </dl>
+
+                {/* Event Photographs */}
+                {ev.photographs?.length > 0 && (
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
+                    <p className="text-xs font-semibold text-tce-primary">
+                      Event Photographs ({ev.photographs.length})
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {ev.photographs.map((photo, pIdx) => {
+                        const qualityStatus = photo.qualityReport?.status || 'PASS';
+                        const allFiles = [
+                          {
+                            slot: 0,
+                            label: 'Original Photograph #1',
+                            url: resolveApiFileUrl(photo.originalFileUrl),
+                            mimeType: photo.mimeType,
+                            fileSize: photo.fileSize,
+                            width: photo.width,
+                            height: photo.height,
+                          },
+                          ...(photo.additionalOriginalFiles || []).map((extra, eIdx) => ({
+                            slot: eIdx + 1,
+                            label: `Original Photograph #${eIdx + 2}`,
+                            url: resolveApiFileUrl(extra.originalFileUrl),
+                            mimeType: extra.mimeType,
+                            fileSize: extra.fileSize,
+                            width: extra.width,
+                            height: extra.height,
+                          })),
+                        ].filter((f) => f.url);
+
+                        return (
+                          <div
+                            key={photo._id || pIdx}
+                            className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-tce-primary">{photo.title}</span>
+                              <StatusBadge
+                                variant={
+                                  qualityStatus === 'PASS'
+                                    ? 'success'
+                                    : qualityStatus === 'WARNING'
+                                      ? 'warning'
+                                      : 'error'
+                                }
+                              >
+                                Quality: {qualityStatus}
+                              </StatusBadge>
+                            </div>
+                            {allFiles.map((file) => {
+                              const dlKey = `ev-photo-${ev._id}-${photo._id}-${file.slot}`;
+                              return (
+                                <div key={file.slot} className="space-y-1.5">
+                                  <img
+                                    src={file.url}
+                                    alt={`${photo.title} (${file.label})`}
+                                    loading="lazy"
+                                    className="h-36 w-full rounded bg-slate-100 object-cover"
+                                  />
+                                  <p className="text-[11px] text-slate-500">
+                                    {file.width} × {file.height} px • {formatFileSize(file.fileSize)}
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    <SecondaryButton
+                                      size="sm"
+                                      variant="outline"
+                                      leftIcon={Eye}
+                                      onClick={() =>
+                                        setPreviewPhoto({
+                                          title: `${photo.title} — ${file.label}`,
+                                          url: file.url,
+                                          caption: '',
+                                          meta: `${file.width} × ${file.height} px • ${formatFileSize(file.fileSize)}`,
+                                        })
+                                      }
+                                    >
+                                      View
+                                    </SecondaryButton>
+                                    <SecondaryButton
+                                      size="sm"
+                                      variant="teal"
+                                      leftIcon={Download}
+                                      isLoading={downloadingKey === dlKey}
+                                      onClick={() =>
+                                        handleAuthorizedDownload('photograph', {
+                                          parentType: 'events',
+                                          parentId: ev._id,
+                                          itemId: photo._id,
+                                          slot: file.slot,
+                                          key: dlKey,
+                                        })
+                                      }
+                                    >
+                                      Download Original
+                                    </SecondaryButton>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Event Related Documents */}
+                {ev.documents?.length > 0 && (
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
+                    <p className="text-xs font-semibold text-tce-primary">
+                      Related Documents ({ev.documents.length})
+                    </p>
+                    <div className="space-y-2">
+                      {ev.documents.map((doc, dIdx) => {
+                        const dlKey = `ev-doc-${ev._id}-${doc._id || dIdx}`;
+                        return (
+                          <div
+                            key={doc._id || dIdx}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs"
+                          >
+                            <div>
+                              <p className="font-medium text-tce-primary">
+                                {doc.title && doc.title !== doc.originalFileName
+                                  ? `${doc.title} (${doc.originalFileName})`
+                                  : doc.originalFileName}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {formatFileSize(doc.fileSize)}
+                                {doc.pageCount ? ` • ${doc.pageCount} page(s)` : ''}
+                              </p>
+                            </div>
+                            <SecondaryButton
+                              size="sm"
+                              variant="teal"
+                              leftIcon={Download}
+                              isLoading={downloadingKey === dlKey}
+                              onClick={() =>
+                                handleAuthorizedDownload('document', {
+                                  parentType: 'events',
+                                  parentId: ev._id,
+                                  itemId: doc._id,
+                                  key: dlKey,
+                                })
+                              }
+                            >
+                              Download
+                            </SecondaryButton>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Event Charts */}
+                {ev.charts?.length > 0 && (
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
+                    <p className="text-xs font-semibold text-tce-primary">
+                      Event Charts & Graphs ({ev.charts.length})
+                    </p>
+                    <div className="space-y-2">
+                      {ev.charts.map((chart, cIdx) => {
+                        const chartKey = `ev-chart-${ev._id}-${chart._id || cIdx}`;
+                        return (
+                          <div
+                            key={chart._id || cIdx}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-tce-primary">
+                                [{chart.chartType || 'Bar Chart'}] {chart.chartTitle || 'Chart'}
+                              </p>
+                              <p className="text-slate-600">
+                                {chart.reportingPeriod ? `Period: ${chart.reportingPeriod}` : ''}
+                                {chart.reportingPeriod && chart.verifiedSource ? ' • ' : ''}
+                                {chart.verifiedSource ? `Source: ${chart.verifiedSource}` : ''}
+                              </p>
+                              {chart.oneLineTakeaway && (
+                                <p className="text-tce-text">{chart.oneLineTakeaway}</p>
+                              )}
+                            </div>
+                            {chart.excelFile?.fileUrl && (
+                              <SecondaryButton
+                                size="sm"
+                                variant="teal"
+                                leftIcon={Download}
+                                isLoading={downloadingKey === chartKey}
+                                onClick={() =>
+                                  handleAuthorizedDownload('chart', {
+                                    parentType: 'events',
+                                    parentId: ev._id,
+                                    itemId: chart._id,
+                                    key: chartKey,
+                                  })
+                                }
+                              >
+                                Download Excel
+                              </SecondaryButton>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -528,52 +779,276 @@ export function AdminSubmissionDetailPage() {
         )}
       </Card>
 
-      {/* C. Achievements */}
+      {/* C. Achievements and Related Content */}
       <Card
-        title="C. Achievements"
-        subtitle={`${submission.achievements?.length || 0} achievement(s) reported`}
+        title="C. Achievements and Related Content"
+        subtitle={`${submission.achievements?.length || 0} achievement(s) with associated photographs, documents, and charts`}
       >
         {submission.achievements?.length > 0 ? (
-          <div className="space-y-4">
-            {submission.achievements.map((ach, index) => (
-              <div
-                key={ach._id || index}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Award className="h-4 w-4 text-tce-secondary" aria-hidden="true" />
-                    <h3 className="font-semibold text-tce-primary">{ach.achievementTitle}</h3>
-                  </div>
-                  <StatusBadge variant="accent">{ach.rankPrize}</StatusBadge>
-                </div>
+          <div className="space-y-5">
+            {submission.achievements.map((ach, index) => {
+              const period = ach.reportingPeriod || formatDisplayDate(ach.date) || '—';
+              const badgeText = ach.achievementCategory || ach.rankPosition || ach.rankPrize;
+              const optFields = [
+                ['Category', ach.achievementCategory],
+                ['Students Participated', ach.studentsParticipated],
+                ['Faculty Participated', ach.facultyParticipated],
+                ['Participants / Beneficiaries', ach.participantsBeneficiaries],
+                ['Organised By', ach.organisedBy],
+                ['Awarding Institution', ach.awardingInstitution],
+                ['Award / Recognition Details', ach.awardRecognitionDetails],
+                ['Rank / Position', ach.rankPosition || ach.rankPrize],
+                ['Prize Details', ach.prizeDetails],
+                ['Place / Location', ach.place],
+                ['Key Persons / Coordinators', ach.keyPersons || ach.recipientName],
+                ['Designation', ach.designation],
+                ['Additional Remarks', ach.additionalRemarks],
+              ].filter(([, val]) => Boolean(String(val || '').trim()));
 
-                <dl className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
-                  <div>
-                    <dt className="font-semibold text-slate-700">Recipient Name:</dt>
-                    <dd>{ach.recipientName}</dd>
+              return (
+                <div
+                  key={ach._id || index}
+                  className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Award className="h-4 w-4 text-tce-secondary" aria-hidden="true" />
+                      <h3 className="font-semibold text-tce-primary">
+                        {index + 1}. {ach.achievementTitle}
+                      </h3>
+                    </div>
+                    {badgeText && <StatusBadge variant="accent">{badgeText}</StatusBadge>}
                   </div>
-                  <div>
-                    <dt className="font-semibold text-slate-700">Designation:</dt>
-                    <dd>{ach.designation}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold text-slate-700">Awarding Institution:</dt>
-                    <dd>{ach.awardingInstitution}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold text-slate-700">Date & Place:</dt>
-                    <dd>
-                      {formatDisplayDate(ach.date)} • {ach.place}
-                    </dd>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <dt className="font-semibold text-slate-700">Description:</dt>
-                    <dd className="text-tce-text">{ach.description}</dd>
-                  </div>
-                </dl>
-              </div>
-            ))}
+
+                  <dl className="grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
+                    <div>
+                      <dt className="font-semibold text-slate-700">Date or Reporting Period:</dt>
+                      <dd>{period}</dd>
+                    </div>
+                    {optFields.map(([label, val]) => (
+                      <div key={label}>
+                        <dt className="font-semibold text-slate-700">{label}:</dt>
+                        <dd>{val}</dd>
+                      </div>
+                    ))}
+                    <div className="sm:col-span-2">
+                      <dt className="font-semibold text-slate-700">Description / Details:</dt>
+                      <dd className="whitespace-pre-line text-tce-text">{ach.description}</dd>
+                    </div>
+                  </dl>
+
+                  {/* Achievement Photographs */}
+                  {ach.photographs?.length > 0 && (
+                    <div className="space-y-2 border-t border-slate-200 pt-3">
+                      <p className="text-xs font-semibold text-tce-primary">
+                        Achievement Photographs ({ach.photographs.length})
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {ach.photographs.map((photo, pIdx) => {
+                          const qualityStatus = photo.qualityReport?.status || 'PASS';
+                          const allFiles = [
+                            {
+                              slot: 0,
+                              label: 'Original Photograph #1',
+                              url: resolveApiFileUrl(photo.originalFileUrl),
+                              mimeType: photo.mimeType,
+                              fileSize: photo.fileSize,
+                              width: photo.width,
+                              height: photo.height,
+                            },
+                            ...(photo.additionalOriginalFiles || []).map((extra, eIdx) => ({
+                              slot: eIdx + 1,
+                              label: `Original Photograph #${eIdx + 2}`,
+                              url: resolveApiFileUrl(extra.originalFileUrl),
+                              mimeType: extra.mimeType,
+                              fileSize: extra.fileSize,
+                              width: extra.width,
+                              height: extra.height,
+                            })),
+                          ].filter((f) => f.url);
+
+                          return (
+                            <div
+                              key={photo._id || pIdx}
+                              className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-tce-primary">{photo.title}</span>
+                                <StatusBadge
+                                  variant={
+                                    qualityStatus === 'PASS'
+                                      ? 'success'
+                                      : qualityStatus === 'WARNING'
+                                        ? 'warning'
+                                        : 'error'
+                                  }
+                                >
+                                  Quality: {qualityStatus}
+                                </StatusBadge>
+                              </div>
+                              <p className="text-[11px] text-slate-600">
+                                {formatDisplayDate(photo.date)} • {photo.venue} •{' '}
+                                {photo.namesAndDesignations}
+                              </p>
+                              <p className="text-slate-700">{photo.caption}</p>
+                              {allFiles.map((file) => {
+                                const dlKey = `ach-photo-${ach._id}-${photo._id}-${file.slot}`;
+                                return (
+                                  <div key={file.slot} className="space-y-1.5">
+                                    <img
+                                      src={file.url}
+                                      alt={`${photo.title} (${file.label})`}
+                                      loading="lazy"
+                                      className="h-36 w-full rounded bg-slate-100 object-cover"
+                                    />
+                                    <p className="text-[11px] text-slate-500">
+                                      {file.width} × {file.height} px • {formatFileSize(file.fileSize)}
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                      <SecondaryButton
+                                        size="sm"
+                                        variant="outline"
+                                        leftIcon={Eye}
+                                        onClick={() =>
+                                          setPreviewPhoto({
+                                            title: `${photo.title} — ${file.label}`,
+                                            url: file.url,
+                                            caption: photo.caption,
+                                            meta: `${file.width} × ${file.height} px • ${formatFileSize(file.fileSize)}`,
+                                          })
+                                        }
+                                      >
+                                        View
+                                      </SecondaryButton>
+                                      <SecondaryButton
+                                        size="sm"
+                                        variant="teal"
+                                        leftIcon={Download}
+                                        isLoading={downloadingKey === dlKey}
+                                        onClick={() =>
+                                          handleAuthorizedDownload('photograph', {
+                                            parentType: 'achievements',
+                                            parentId: ach._id,
+                                            itemId: photo._id,
+                                            slot: file.slot,
+                                            key: dlKey,
+                                          })
+                                        }
+                                      >
+                                        Download Original
+                                      </SecondaryButton>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Achievement Related Documents */}
+                  {ach.documents?.length > 0 && (
+                    <div className="space-y-2 border-t border-slate-200 pt-3">
+                      <p className="text-xs font-semibold text-tce-primary">
+                        Related Documents ({ach.documents.length})
+                      </p>
+                      <div className="space-y-2">
+                        {ach.documents.map((doc, dIdx) => {
+                          const dlKey = `ach-doc-${ach._id}-${doc._id || dIdx}`;
+                          return (
+                            <div
+                              key={doc._id || dIdx}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs"
+                            >
+                              <div>
+                                <p className="font-medium text-tce-primary">
+                                  {doc.title && doc.title !== doc.originalFileName
+                                    ? `${doc.title} (${doc.originalFileName})`
+                                    : doc.originalFileName}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  {formatFileSize(doc.fileSize)}
+                                </p>
+                              </div>
+                              <SecondaryButton
+                                size="sm"
+                                variant="teal"
+                                leftIcon={Download}
+                                isLoading={downloadingKey === dlKey}
+                                onClick={() =>
+                                  handleAuthorizedDownload('document', {
+                                    parentType: 'achievements',
+                                    parentId: ach._id,
+                                    itemId: doc._id,
+                                    key: dlKey,
+                                  })
+                                }
+                              >
+                                Download
+                              </SecondaryButton>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Achievement Charts */}
+                  {ach.charts?.length > 0 && (
+                    <div className="space-y-2 border-t border-slate-200 pt-3">
+                      <p className="text-xs font-semibold text-tce-primary">
+                        Achievement Charts & Graphs ({ach.charts.length})
+                      </p>
+                      <div className="space-y-2">
+                        {ach.charts.map((chart, cIdx) => {
+                          const chartKey = `ach-chart-${ach._id}-${chart._id || cIdx}`;
+                          return (
+                            <div
+                              key={chart._id || cIdx}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs"
+                            >
+                              <div>
+                                <p className="font-semibold text-tce-primary">
+                                  [{chart.chartType || 'Bar Chart'}] {chart.chartTitle || chart.chartCategory || 'Chart'}
+                                </p>
+                                <p className="text-slate-600">
+                                  {chart.reportingPeriod ? `Period: ${chart.reportingPeriod}` : ''}
+                                  {chart.reportingPeriod && chart.verifiedSource ? ' • ' : ''}
+                                  {chart.verifiedSource ? `Source: ${chart.verifiedSource}` : ''}
+                                </p>
+                                {chart.oneLineTakeaway && (
+                                  <p className="text-tce-text">{chart.oneLineTakeaway}</p>
+                                )}
+                              </div>
+                              {chart.excelFile?.fileUrl && (
+                                <SecondaryButton
+                                  size="sm"
+                                  variant="teal"
+                                  leftIcon={Download}
+                                  isLoading={downloadingKey === chartKey}
+                                  onClick={() =>
+                                    handleAuthorizedDownload('chart', {
+                                      parentType: 'achievements',
+                                      parentId: ach._id,
+                                      itemId: chart._id,
+                                      key: chartKey,
+                                    })
+                                  }
+                                >
+                                  Download Excel
+                                </SecondaryButton>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <EmptyState
@@ -583,12 +1058,12 @@ export function AdminSubmissionDetailPage() {
         )}
       </Card>
 
-      {/* D & E. Photograph Details + Uploaded Original Photographs */}
-      <Card
-        title="D & E. Photograph Details & Uploaded Original Photographs"
-        subtitle={`${submission.photographs?.length || 0} photograph entry/entries with technical metadata and authorized download access`}
-      >
-        {submission.photographs?.length > 0 ? (
+      {/* Legacy Top-Level Attachments (shown only if present on older pre-restructure submissions) */}
+      {submission.photographs?.length > 0 && (
+        <Card
+          title="Legacy Photograph Details & Uploaded Original Photographs"
+          subtitle={`${submission.photographs.length} photograph entry/entries with technical metadata and authorized download access`}
+        >
           <div className="space-y-5">
             {submission.photographs.map((photo, index) => {
               const captionWords = countWords(photo.caption || '');
@@ -740,20 +1215,14 @@ export function AdminSubmissionDetailPage() {
               );
             })}
           </div>
-        ) : (
-          <EmptyState
-            title="No photographs uploaded"
-            description="No photograph entries were attached to this submission."
-          />
-        )}
-      </Card>
+        </Card>
+      )}
 
-      {/* F. Word Document */}
-      <Card
-        title="F. Word Document"
-        subtitle="One A4-page departmental newsletter summary (.docx)"
-      >
-        {submission.wordDocument?.fileUrl ? (
+      {submission.wordDocument?.fileUrl && (
+        <Card
+          title="Legacy Word Document"
+          subtitle="One A4-page departmental newsletter summary (.docx)"
+        >
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-start gap-3">
               <FileText className="mt-0.5 h-6 w-6 shrink-0 text-tce-primary" aria-hidden="true" />
@@ -784,148 +1253,129 @@ export function AdminSubmissionDetailPage() {
               Download Word Document
             </SecondaryButton>
           </div>
-        ) : (
-          <EmptyState
-            title="No Word document uploaded"
-            description="The department has not uploaded an A4 Word document yet."
-          />
-        )}
-      </Card>
+        </Card>
+      )}
 
-      {/* G. Supporting Data */}
-      <Card
-        title="G. Supporting Data"
-        subtitle="Preserved supporting option, editable statistics, Excel source files, and chart workbooks."
-      >
-        <div className="space-y-4 text-sm">
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5">
-            <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Supporting Data Option
-            </span>
-            <StatusBadge variant="neutral">
-              {submission.supportingDataOption || 'None'}
-            </StatusBadge>
-          </div>
-
-          {submission.statisticalTables?.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead className="bg-slate-50 font-semibold text-tce-primary">
-                  <tr>
-                    <th className="px-3 py-2">Table</th>
-                    <th className="px-3 py-2">Period</th>
-                    <th className="px-3 py-2">Indicator</th>
-                    <th className="px-3 py-2">Value</th>
-                    <th className="px-3 py-2">Unit</th>
-                    <th className="px-3 py-2">Source</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {submission.statisticalTables.map((row, idx) => (
-                    <tr key={row._id || idx}>
-                      <td className="px-3 py-2 font-medium">{row.tableTitle}</td>
-                      <td className="px-3 py-2">{row.reportingPeriod}</td>
-                      <td className="px-3 py-2">{row.indicator}</td>
-                      <td className="px-3 py-2 font-semibold text-tce-primary">{row.value}</td>
-                      <td className="px-3 py-2">{row.unit || '—'}</td>
-                      <td className="px-3 py-2">{row.verifiedSource || '—'}</td>
+      {(submission.statisticalTables?.length > 0 ||
+        submission.statisticalFile?.fileUrl ||
+        submission.chartEntries?.length > 0) && (
+        <Card
+          title="Legacy Supporting Data"
+          subtitle="Archived statistical tables, Excel source files, and chart workbooks."
+        >
+          <div className="space-y-4 text-sm">
+            {submission.statisticalTables?.length > 0 && (
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                  <thead className="bg-slate-50 font-semibold text-tce-primary">
+                    <tr>
+                      <th className="px-3 py-2">Table</th>
+                      <th className="px-3 py-2">Period</th>
+                      <th className="px-3 py-2">Indicator</th>
+                      <th className="px-3 py-2">Value</th>
+                      <th className="px-3 py-2">Unit</th>
+                      <th className="px-3 py-2">Source</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {submission.statisticalFile?.fileUrl && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center gap-3">
-                <FileSpreadsheet className="h-5 w-5 text-tce-secondary" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-semibold text-tce-primary">
-                    Statistical File: {submission.statisticalFile.originalFileName}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {formatFileSize(submission.statisticalFile.fileSize)}
-                  </p>
-                </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {submission.statisticalTables.map((row, idx) => (
+                      <tr key={row._id || idx}>
+                        <td className="px-3 py-2 font-medium">{row.tableTitle}</td>
+                        <td className="px-3 py-2">{row.reportingPeriod}</td>
+                        <td className="px-3 py-2">{row.indicator}</td>
+                        <td className="px-3 py-2 font-semibold text-tce-primary">{row.value}</td>
+                        <td className="px-3 py-2">{row.unit || '—'}</td>
+                        <td className="px-3 py-2">{row.verifiedSource || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <SecondaryButton
-                size="sm"
-                variant="teal"
-                leftIcon={Download}
-                isLoading={downloadingKey === 'statistical'}
-                onClick={() => handleAuthorizedDownload('statistical', { key: 'statistical' })}
-              >
-                Download Statistical File
-              </SecondaryButton>
-            </div>
-          )}
+            )}
 
-          {submission.chartEntries?.length > 0 && (
-            <div className="space-y-3">
-              {submission.chartEntries.map((chart, idx) => {
-                const chartKey = `chart-${chart._id || idx}`;
-                return (
-                  <div
-                    key={chart._id || idx}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4"
-                  >
-                    <div>
-                      <p className="font-semibold text-tce-primary">
-                        {chart.chartTitle} ({chart.chartType})
-                      </p>
-                      <p className="text-xs text-slate-600">
-                        Period: {chart.reportingPeriod || '—'} • Units: {chart.units || '—'} •
-                        Source: {chart.verifiedSource || '—'}
-                      </p>
-                      {chart.oneLineTakeaway && (
-                        <p className="mt-1 text-xs text-tce-text">
-                          Takeaway: {chart.oneLineTakeaway}
+            {submission.statisticalFile?.fileUrl && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center gap-3">
+                  <FileSpreadsheet className="h-5 w-5 text-tce-secondary" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-tce-primary">
+                      Statistical File: {submission.statisticalFile.originalFileName}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {formatFileSize(submission.statisticalFile.fileSize)}
+                    </p>
+                  </div>
+                </div>
+                <SecondaryButton
+                  size="sm"
+                  variant="teal"
+                  leftIcon={Download}
+                  isLoading={downloadingKey === 'statistical'}
+                  onClick={() => handleAuthorizedDownload('statistical', { key: 'statistical' })}
+                >
+                  Download Statistical File
+                </SecondaryButton>
+              </div>
+            )}
+
+            {submission.chartEntries?.length > 0 && (
+              <div className="space-y-3">
+                {submission.chartEntries.map((chart, idx) => {
+                  const chartKey = `chart-${chart._id || idx}`;
+                  return (
+                    <div
+                      key={chart._id || idx}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                    >
+                      <div>
+                        <p className="font-semibold text-tce-primary">
+                          {chart.chartTitle} ({chart.chartType})
                         </p>
-                      )}
-                      {chart.excelFile?.originalFileName && (
-                        <p className="mt-1 text-xs text-slate-500">
-                          Excel Source: {chart.excelFile.originalFileName} (
-                          {formatFileSize(chart.excelFile.fileSize)})
+                        <p className="text-xs text-slate-600">
+                          Period: {chart.reportingPeriod || '—'} • Source:{' '}
+                          {chart.verifiedSource || '—'}
                         </p>
+                        {chart.oneLineTakeaway && (
+                          <p className="mt-1 text-xs text-tce-text">
+                            Takeaway: {chart.oneLineTakeaway}
+                          </p>
+                        )}
+                        {chart.excelFile?.originalFileName && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            Excel Source: {chart.excelFile.originalFileName} (
+                            {formatFileSize(chart.excelFile.fileSize)})
+                          </p>
+                        )}
+                      </div>
+
+                      {chart.excelFile?.fileUrl && (
+                        <SecondaryButton
+                          size="sm"
+                          variant="teal"
+                          leftIcon={Download}
+                          isLoading={downloadingKey === chartKey}
+                          onClick={() =>
+                            handleAuthorizedDownload('chart', {
+                              itemId: chart._id,
+                              key: chartKey,
+                            })
+                          }
+                        >
+                          Download Chart Excel
+                        </SecondaryButton>
                       )}
                     </div>
-
-                    {chart.excelFile?.fileUrl && (
-                      <SecondaryButton
-                        size="sm"
-                        variant="teal"
-                        leftIcon={Download}
-                        isLoading={downloadingKey === chartKey}
-                        onClick={() =>
-                          handleAuthorizedDownload('chart', {
-                            itemId: chart._id,
-                            key: chartKey,
-                          })
-                        }
-                      >
-                        Download Chart Excel
-                      </SecondaryButton>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {!submission.statisticalTables?.length &&
-            !submission.statisticalFile?.fileUrl &&
-            !submission.chartEntries?.length && (
-              <p className="text-xs text-slate-500">
-                No additional statistical tables or Excel chart files uploaded.
-              </p>
+                  );
+                })}
+              </div>
             )}
-        </div>
-      </Card>
+          </div>
+        </Card>
+      )}
 
-      {/* H. Verification Statement */}
+      {/* D. Verification Statement */}
       <Card
-        title="H. Verification Statement"
+        title="D. Verification Statement"
         subtitle="Head / In-charge declaration recorded prior to submission."
       >
         <div

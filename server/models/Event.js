@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { eventPhotographSchema } from './Photograph.js';
+import { chartEntrySchema, relatedDocumentSchema } from './NestedContent.js';
 
 export const eventSchema = new mongoose.Schema(
   {
@@ -47,6 +49,18 @@ export const eventSchema = new mongoose.Schema(
       required: [true, 'Event outcome is required'],
       trim: true,
       maxlength: [1000, 'Event outcome cannot exceed 1000 characters'],
+    },
+    photographs: {
+      type: [eventPhotographSchema],
+      default: [],
+    },
+    documents: {
+      type: [relatedDocumentSchema],
+      default: [],
+    },
+    charts: {
+      type: [chartEntrySchema],
+      default: [],
     },
   },
   {

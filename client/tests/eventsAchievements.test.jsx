@@ -22,9 +22,14 @@ vi.mock('../src/services/submission.service.js', () => ({
   updateAchievement: vi.fn(),
   removeAchievement: vi.fn(),
   inspectPhotographFile: vi.fn(),
-  uploadPhotographEntry: vi.fn(),
-  updatePhotographEntry: vi.fn(),
-  removePhotographEntry: vi.fn(),
+  uploadNestedPhotograph: vi.fn(),
+  updateNestedPhotograph: vi.fn(),
+  removeNestedPhotograph: vi.fn(),
+  uploadNestedDocument: vi.fn(),
+  removeNestedDocument: vi.fn(),
+  addNestedChart: vi.fn(),
+  removeNestedChart: vi.fn(),
+  fetchDocumentDownloadInfo: vi.fn(),
 }));
 
 const MOCK_USER = {
@@ -58,13 +63,13 @@ function AchievementsHarness() {
   );
 }
 
-describe('Module 08: Dynamic Events & Achievements Management', () => {
+describe('Module 08: Dynamic Events, Achievements & Related Content Management', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
   });
 
-  it('adds, validates, edits, and removes multiple Event cards with confirmation', async () => {
+  it('adds, validates, edits, and removes Event cards with A/B/C/D subsections and confirmation', async () => {
     const user = userEvent.setup();
     submissionService.addEvent.mockResolvedValueOnce({
       success: true,
@@ -79,6 +84,9 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
           designations: 'Chief Scientist',
           participantsBeneficiaries: '200 Students',
           outcome: 'AI research track launched.',
+          photographs: [],
+          documents: [],
+          charts: [],
         },
       },
     });
@@ -95,6 +103,9 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
           designations: 'Chief Scientist',
           participantsBeneficiaries: '200 Students',
           outcome: 'AI research track launched.',
+          photographs: [],
+          documents: [],
+          charts: [],
         },
       },
     });
@@ -106,6 +117,10 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
 
     await user.click(screen.getAllByRole('button', { name: /add event/i })[0]);
     expect(screen.getByText('Event #1')).toBeInTheDocument();
+    expect(screen.getByText('A. Event Details')).toBeInTheDocument();
+    expect(screen.getByText('B. Event Photographs')).toBeInTheDocument();
+    expect(screen.getByText('C. Related Documents')).toBeInTheDocument();
+    expect(screen.getByText('D. Event Charts and Graphs')).toBeInTheDocument();
 
     // Blank submission triggers field-specific validation errors
     await user.click(screen.getByRole('button', { name: /save event/i }));
@@ -114,7 +129,7 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
     expect(submissionService.addEvent).not.toHaveBeenCalled();
 
     // Fill all 8 fields and save
-    fireEvent.change(screen.getByLabelText(/^date/i), { target: { value: '2026-03-10' } });
+    fireEvent.change(screen.getByLabelText(/^event date/i), { target: { value: '2026-03-10' } });
     await user.type(screen.getByLabelText(/^event title/i), 'AI Conclave');
     await user.type(screen.getByLabelText(/^venue/i), 'Main Auditorium');
     await user.type(screen.getByLabelText(/^organising institution/i), 'TCE CSE');
@@ -126,7 +141,7 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
     await user.click(screen.getByRole('button', { name: /save event/i }));
 
     expect(await screen.findByText('1 Event Added')).toBeInTheDocument();
-    expect(screen.getByText('AI Conclave')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'AI Conclave' })).toBeInTheDocument();
 
     // Edit saved event
     await user.click(screen.getByRole('button', { name: /edit event/i }));
@@ -135,7 +150,9 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
     await user.type(titleInput, 'International AI Conclave');
     await user.click(screen.getByRole('button', { name: /save event/i }));
 
-    expect(await screen.findByText('International AI Conclave')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'International AI Conclave' }),
+    ).toBeInTheDocument();
 
     // Remove with confirmation dialog
     await user.click(screen.getByRole('button', { name: /remove event/i }));
@@ -148,21 +165,19 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
     expect(await screen.findByText('0 Events Added')).toBeInTheDocument();
   });
 
-  it('adds, validates, edits, and removes Achievement cards with confirmation', async () => {
+  it('adds Achievement cards with only the 3 required fields (optional rank/prize/place not compulsory)', async () => {
     const user = userEvent.setup();
     submissionService.addAchievement.mockResolvedValueOnce({
       success: true,
       data: {
         item: {
           _id: 'ach1',
-          achievementTitle: 'SIH Winner',
-          date: '2026-04-02T00:00:00.000Z',
-          recipientName: 'Team Phoenix',
-          designation: 'III Year CSE',
-          awardingInstitution: 'AICTE',
-          rankPrize: 'First Prize',
-          place: 'New Delhi',
-          description: 'Built smart campus energy monitor.',
+          achievementTitle: 'National FDP Participation',
+          reportingPeriod: 'Jan 2026 – Mar 2026',
+          description: 'Faculty completed 5-day FDP on AI systems.',
+          photographs: [],
+          documents: [],
+          charts: [],
         },
       },
     });
@@ -172,26 +187,34 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
 
     await user.click(screen.getAllByRole('button', { name: /add achievement/i })[0]);
     expect(screen.getByText('Achievement #1')).toBeInTheDocument();
+    expect(screen.getByText('A. Achievement Details')).toBeInTheDocument();
+    expect(screen.getByText('B. Achievement Photographs')).toBeInTheDocument();
+    expect(screen.getByText('C. Achievement Related Documents')).toBeInTheDocument();
+    expect(screen.getByText('D. Achievement Charts and Graphs')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /save achievement/i }));
-    expect(await screen.findByText(/achievement title is required/i)).toBeInTheDocument();
+    expect(await screen.findByText(/achievement \/ activity title is required/i)).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/^achievement title/i), 'SIH Winner');
-    fireEvent.change(screen.getByLabelText(/^date/i), { target: { value: '2026-04-02' } });
-    await user.type(screen.getByLabelText(/^recipient name/i), 'Team Phoenix');
-    await user.type(screen.getByLabelText(/^designation/i), 'III Year CSE');
-    await user.type(screen.getByLabelText(/^awarding institution \/ body/i), 'AICTE');
-    await user.type(screen.getByLabelText(/^rank \/ prize/i), 'First Prize');
-    await user.type(screen.getByLabelText(/^place/i), 'New Delhi');
+    // Fill ONLY the 3 required fields — leave Rank/Position, Prize Details, Place blank
     await user.type(
-      screen.getByLabelText(/^achievement description/i),
-      'Built smart campus energy monitor.',
+      screen.getByLabelText(/^achievement \/ activity title/i),
+      'National FDP Participation',
+    );
+    await user.type(
+      screen.getByLabelText(/^date or reporting period/i),
+      'Jan 2026 – Mar 2026',
+    );
+    await user.type(
+      screen.getByLabelText(/^description \/ details/i),
+      'Faculty completed 5-day FDP on AI systems.',
     );
 
     await user.click(screen.getByRole('button', { name: /save achievement/i }));
 
     expect(await screen.findByText('1 Achievement Added')).toBeInTheDocument();
-    expect(screen.getByText('SIH Winner')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'National FDP Participation' }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /remove achievement/i }));
     const dialog = screen.getByRole('dialog');
@@ -202,7 +225,7 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
     });
   });
 
-  it('integrates Steps 1 -> 2 -> 3 -> 4 inside SubmissionWizard while preserving progress', async () => {
+  it('integrates the 4-session flow (Unit Details -> Events -> Achievements -> Verification & Review)', async () => {
     const user = userEvent.setup();
     submissionService.createSubmissionDraft.mockResolvedValue({
       success: true,
@@ -229,22 +252,23 @@ describe('Module 08: Dynamic Events & Achievements Management', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText(/year at a glance/i), {
+    fireEvent.change(screen.getByLabelText(/Year Highlights - JAN 2026 - DEC 2026/i), {
       target: { value: makeWords(55) },
     });
     await user.click(screen.getByRole('button', { name: /^next$/i }));
 
-    expect(await screen.findByText('Section 2: Events')).toBeInTheDocument();
+    expect(await screen.findByText('Session 2: Events and Related Content')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^next$/i }));
 
-    expect(await screen.findByText('Section 3: Achievements')).toBeInTheDocument();
+    expect(await screen.findByText('Session 3: Achievements and Related Content')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^next$/i }));
 
     expect(
-      await screen.findByText('Section 4: Photographs & Quality Validation'),
+      await screen.findByText('Session 4: Verification and Final Review'),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Supporting Data Classification/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /previous/i }));
-    expect(screen.getByText('Section 3: Achievements')).toBeInTheDocument();
+    expect(screen.getByText('Session 3: Achievements and Related Content')).toBeInTheDocument();
   });
 });

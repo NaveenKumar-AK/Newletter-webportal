@@ -89,39 +89,39 @@ describe('Module 07: Submission Form Unit Details, Word Counter & Draft Auto-Sav
       </MemoryRouter>,
     );
 
-    const textarea = screen.getByLabelText(/year at a glance/i);
+    const textarea = screen.getByLabelText(/Year Highlights - JAN 2026 - DEC 2026/i);
 
     // 35 words -> Invalid, prevents Next
     fireEvent.change(textarea, { target: { value: makeWords(35, '   ') } });
     expect(screen.getByText(/35 \/ 50–70 words/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^next$/i }));
     expect(await screen.findByText(/must be at least 50 words \(currently 35 words\)/i)).toBeInTheDocument();
-    expect(screen.queryByText('Section 2: Events')).not.toBeInTheDocument();
+    expect(screen.queryByText('Session 2: Events and Related Content')).not.toBeInTheDocument();
 
     // 75 words -> Invalid, prevents Next
     fireEvent.change(textarea, { target: { value: makeWords(75) } });
     expect(screen.getByText(/75 \/ 50–70 words/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^next$/i }));
     expect(await screen.findByText(/cannot exceed 70 words \(currently 75 words\)/i)).toBeInTheDocument();
-    expect(screen.queryByText('Section 2: Events')).not.toBeInTheDocument();
+    expect(screen.queryByText('Session 2: Events and Related Content')).not.toBeInTheDocument();
 
     // 50 words -> Valid, advances to Step 2 and preserves state on Previous
     fireEvent.change(textarea, { target: { value: makeWords(50, '  ') } });
     expect(screen.getByText(/50 \/ 50–70 words — valid/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^next$/i }));
 
-    expect(await screen.findByText('Section 2: Events')).toBeInTheDocument();
+    expect(await screen.findByText('Session 2: Events and Related Content')).toBeInTheDocument();
 
     // Previous preserves fields
     await user.click(screen.getByRole('button', { name: /previous/i }));
-    expect(screen.getByLabelText(/year at a glance/i)).toHaveValue(makeWords(50, '  '));
+    expect(screen.getByLabelText(/Year Highlights - JAN 2026 - DEC 2026/i)).toHaveValue(makeWords(50, '  '));
 
     // 65 words -> Valid
-    fireEvent.change(screen.getByLabelText(/year at a glance/i), {
+    fireEvent.change(screen.getByLabelText(/Year Highlights - JAN 2026 - DEC 2026/i), {
       target: { value: makeWords(65) },
     });
     await user.click(screen.getByRole('button', { name: /^next$/i }));
-    expect(await screen.findByText('Section 2: Events')).toBeInTheDocument();
+    expect(await screen.findByText('Session 2: Events and Related Content')).toBeInTheDocument();
   });
 
   it('auto-saves drafts, saves manually via Save Draft, and restores existing draft from backend', async () => {
@@ -149,7 +149,7 @@ describe('Module 07: Submission Form Unit Details, Word Counter & Draft Auto-Sav
       </MemoryRouter>,
     );
 
-    const textarea = screen.getByLabelText(/year at a glance/i);
+    const textarea = screen.getByLabelText(/Year Highlights - JAN 2026 - DEC 2026/i);
     fireEvent.change(textarea, { target: { value: makeWords(20) } });
 
     // Auto-save fires after debounce

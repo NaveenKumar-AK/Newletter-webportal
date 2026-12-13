@@ -6,7 +6,7 @@ import { AlertBanner } from '../components/common/AlertBanner.jsx';
 
 const STANDARDS = [
   {
-    title: 'Year at a Glance',
+    title: 'Year Highlights - JAN 2026 - DEC 2026',
     icon: Type,
     rules: [
       'Strictly 50 to 70 words (enforced with live word counter).',
@@ -17,27 +17,27 @@ const STANDARDS = [
     title: 'Photographs & Captions',
     icon: Camera,
     rules: [
+      'Event and achievement photographs belong directly to their respective Event or Achievement card.',
       'Accepted formats: JPG, JPEG, PNG (1–10 MB per image).',
       'Minimum resolution: 2000 × 1500 pixels (or equivalent portrait 1500 × 2000).',
-      'Maximum two original photographs per photograph entry.',
-      'Captions must be 20 to 40 words with live word count.',
+      'Achievement photographs require 20 to 40 word captions with live word count.',
       'Screenshots require explicit review warning and cannot replace originals silently.',
     ],
   },
   {
-    title: 'Unit Word Document (.docx)',
+    title: 'Related Documents',
     icon: FileText,
     rules: [
-      'One A4-page Word document (.docx) per unit submission.',
-      'Validated for .docx extension, MIME type, and file size.',
+      'Documents are attached directly within their respective Event or Achievement card.',
+      'Accepted formats: .docx (up to 10 MB), .pdf (up to 10 MB), .xlsx / .xls (up to 15 MB).',
     ],
   },
   {
-    title: 'Statistical Data',
+    title: 'Charts and Graphs (Optional)',
     icon: FileSpreadsheet,
     rules: [
-      'Editable Excel source files (.xlsx / .xls) supported.',
-      'Requires reporting period, units, and verified source information.',
+      'Optional Bar Chart, Line Graph, or Pie / Doughnut Chart metadata and Excel source files (.xlsx / .xls).',
+      'Optional charts never block event, achievement, or final submission.',
     ],
   },
 ];

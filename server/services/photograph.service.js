@@ -274,6 +274,10 @@ export async function getAuthorizedPhotoFile(fileId, actor) {
           $or: [
             { 'photographs.publicId': String(file._id) },
             { 'photographs.additionalOriginalFiles.publicId': String(file._id) },
+            { 'events.photographs.publicId': String(file._id) },
+            { 'events.photographs.additionalOriginalFiles.publicId': String(file._id) },
+            { 'achievements.photographs.publicId': String(file._id) },
+            { 'achievements.photographs.additionalOriginalFiles.publicId': String(file._id) },
           ],
         }).select('userId sectorAdminId designatedCategory');
 

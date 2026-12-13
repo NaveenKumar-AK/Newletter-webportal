@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -29,8 +29,6 @@ import { LoadingSkeleton } from '../ui/LoadingSkeleton.jsx';
 import { ConfirmationDialog } from '../ui/ConfirmationDialog.jsx';
 import { EventsSection } from './EventsSection.jsx';
 import { AchievementsSection } from './AchievementsSection.jsx';
-import { PhotographsSection } from './PhotographsSection.jsx';
-import { DocumentsAndStatsSection } from './DocumentsAndStatsSection.jsx';
 import { DESIGNATED_PERSON_OPTIONS } from '../../constants/categories.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import {
@@ -54,15 +52,13 @@ import { notify } from '../../utils/toast.js';
 
 const WIZARD_STEPS = [
   'Unit Details',
-  'Events',
-  'Achievements',
-  'Photographs',
-  'Documents & Review',
+  'Events & Content',
+  'Achievements & Content',
+  'Verification & Review',
 ];
 
 export function SubmissionWizard({ submissionId: initialSubmissionId = null, autoSaveDelayMs = 1500 }) {
   const { user } = useAuth();
-  const navigate = useNavigate();
 
   const [submissionId, setSubmissionId] = useState(initialSubmissionId);
   const [currentStep, setCurrentStep] = useState(0);
@@ -74,16 +70,10 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
   const [events, setEvents] = useState([]);
   const [achievements, setAchievements] = useState([]);
   const [photographs, setPhotographs] = useState([]);
-  const [wordDocument, setWordDocument] = useState(null);
-  const [supportingDataOption, setSupportingDataOption] = useState('None');
-  const [statisticalTables, setStatisticalTables] = useState([]);
-  const [statisticalFile, setStatisticalFile] = useState(null);
-  const [chartEntries, setChartEntries] = useState([]);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submittingFinal, setSubmittingFinal] = useState(false);
   const [hasUnsavedEvents, setHasUnsavedEvents] = useState(false);
   const [hasUnsavedAchievements, setHasUnsavedAchievements] = useState(false);
-  const [hasUnsavedPhotographs, setHasUnsavedPhotographs] = useState(false);
   const [adminRemarks, setAdminRemarks] = useState('');
   const [verificationConfirmed, setVerificationConfirmed] = useState(false);
   const [submitValidationErrors, setSubmitValidationErrors] = useState([]);
@@ -137,14 +127,14 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
     async function loadExisting() {
       if (initialSubmissionId) {
         setLoadingInitial(true);
-        setError('');
+        setServerError('');
         try {
           const response = await fetchSubmissionById(initialSubmissionId);
           const sub = response?.data?.submission;
           if (active && sub) {
             const restored = {
               title: sub.title || '',
-              description: sub.description || sub.yearAtAGlance || '',
+              description: sub.description || '',
               departmentUnit: sub.departmentUnit || user?.departmentUnitName || '',
               inChargeName: sub.inChargeName || user?.inChargeName || '',
               designation: sub.designation || user?.designation || '',
@@ -159,11 +149,6 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
             setEvents(sub.events || []);
             setAchievements(sub.achievements || []);
             setPhotographs(sub.photographs || []);
-            setWordDocument(sub.wordDocument || null);
-            setSupportingDataOption(sub.supportingDataOption || 'None');
-            setStatisticalTables(sub.statisticalTables || []);
-            setStatisticalFile(sub.statisticalFile || null);
-            setChartEntries(sub.chartEntries || []);
             setAdminRemarks(sub.adminRemarks || '');
             setVerificationConfirmed(
               ['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(sub.submissionStatus)
@@ -194,10 +179,6 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
       }
     }
 
-    function setError(msg) {
-      setServerError(msg);
-    }
-
     loadExisting();
     return () => {
       active = false;
@@ -211,8 +192,6 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
     wordCount >= YEAR_AT_A_GLANCE_MIN_WORDS && wordCount <= YEAR_AT_A_GLANCE_MAX_WORDS;
 
   const isSection1Complete =
-    Boolean(watchedValues.title?.trim().length >= 2) &&
-    Boolean(watchedValues.description?.trim().length >= 2) &&
     Boolean(watchedValues.departmentUnit?.trim().length >= 2) &&
     Boolean(watchedValues.inChargeName?.trim().length >= 2) &&
     Boolean(watchedValues.designation?.trim().length >= 2) &&
@@ -316,6 +295,7 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
     localDraftKey,
     persistDraft,
     submissionId,
+    submissionStatus,
     watchedValues,
   ]);
 
@@ -356,15 +336,6 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
         return;
       }
       setCurrentStep(3);
-      return;
-    }
-
-    if (currentStep === 3) {
-      if (hasUnsavedPhotographs) {
-        notify.warning('Please save or remove open unsaved photograph entries before continuing.');
-        return;
-      }
-      setCurrentStep(4);
     }
   };
 
@@ -381,10 +352,9 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
         events,
         achievements,
         photographs,
-        wordDocument,
         verificationConfirmed,
       }),
-    [watchedValues, events, achievements, photographs, wordDocument, verificationConfirmed],
+    [watchedValues, events, achievements, photographs, verificationConfirmed],
   );
 
   if (loadingInitial) {
@@ -512,10 +482,10 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Top Header & Progress Card */}
+      {/* Top Header & 4-Session Progress Card */}
       <Card
         title="Newsletter 2026 Submission Form"
-        subtitle="Complete each section carefully. Drafts are automatically saved so you can resume anytime."
+        subtitle="Complete each session carefully. Drafts are automatically saved so you can resume anytime."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={submissionStatus} />
@@ -537,10 +507,10 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
               {isSection1Complete ? (
                 <StatusBadge variant="success">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Section 1: Complete</span>
+                  <span>Session 1: Complete</span>
                 </StatusBadge>
               ) : (
-                <StatusBadge variant="warning">Section 1: Incomplete</StatusBadge>
+                <StatusBadge variant="warning">Session 1: Incomplete</StatusBadge>
               )}
 
               <StatusBadge variant={events.length > 0 ? 'success' : 'neutral'}>
@@ -549,10 +519,6 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
 
               <StatusBadge variant={achievements.length > 0 ? 'success' : 'neutral'}>
                 Achievements: {achievements.length}
-              </StatusBadge>
-
-              <StatusBadge variant={photographs.length > 0 ? 'success' : 'neutral'}>
-                Photos: {photographs.length}
               </StatusBadge>
 
               {submissionId && (
@@ -599,26 +565,13 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
         </AlertBanner>
       )}
 
-      {/* Step 1: Section 1 — Unit Details */}
+      {/* SESSION 1: UNIT DETAILS */}
       {currentStep === 0 && (
         <Card
-          title="Section 1: Unit Details"
-          subtitle="Provide a title, description, department particulars, and a concise 50–70 word Year at a Glance summary."
+          title="Session 1: Unit Details"
+          subtitle="Provide department particulars and a concise 50–70 word Year Highlights - JAN 2026 - DEC 2026 summary."
         >
           <form onSubmit={(e) => e.preventDefault()} noValidate className="space-y-5">
-            <FormInput
-              label="Newsletter Title"
-              required
-              error={errors.title?.message}
-              {...register('title')}
-            />
-            <FormTextarea
-              label="Description"
-              required
-              rows={3}
-              error={errors.description?.message}
-              {...register('description')}
-            />
             <div className="grid gap-4 sm:grid-cols-2">
               <FormInput
                 label="Department / Unit Name"
@@ -628,10 +581,13 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
                 error={errors.departmentUnit?.message}
                 {...register('departmentUnit')}
               />
+              <FormInput
+                label="Newsletter Title (Optional)"
+                placeholder="e.g., CSE Annual Newsletter 2026"
+                error={errors.title?.message}
+                {...register('title')}
+              />
             </div>
-            <p className="text-sm text-slate-600">
-              Select the Sector Administrator for newsletter verification in the final review step.
-            </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <FormInput
@@ -652,6 +608,18 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
                 {...register('designation')}
               />
             </div>
+
+            <FormTextarea
+              label="Description (Optional)"
+              rows={2}
+              placeholder="Optional short overview of your departmental submission..."
+              error={errors.description?.message}
+              {...register('description')}
+            />
+
+            <p className="text-sm text-slate-600">
+              Select or confirm the Sector Administrator for newsletter verification in Session 4.
+            </p>
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -678,14 +646,14 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
               </div>
 
               <FormTextarea
-                label="Year at a Glance"
+                label="Year Highlights - JAN 2026 - DEC 2026"
                 required
                 rows={6}
                 showWordCount
                 minWords={YEAR_AT_A_GLANCE_MIN_WORDS}
                 maxWords={YEAR_AT_A_GLANCE_MAX_WORDS}
                 value={yearAtAGlanceText}
-                placeholder="Summarize key highlights, initiatives, accreditations, and milestones achieved during 2026 in 50 to 70 words..."
+                placeholder="Summarize key highlights, initiatives, accreditations, and milestones achieved during JAN 2026 – DEC 2026 in 50 to 70 words..."
                 helperText="Strictly 50 to 70 words. Repeated spaces or line breaks are normalized and not counted as extra words."
                 error={errors.yearAtAGlance?.message}
                 {...register('yearAtAGlance')}
@@ -728,7 +696,7 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
         </Card>
       )}
 
-      {/* Step 2: Section A — Events */}
+      {/* SESSION 2: EVENTS AND RELATED CONTENT */}
       {currentStep === 1 && (
         <div className="space-y-6">
           <EventsSection
@@ -767,7 +735,7 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
         </div>
       )}
 
-      {/* Step 3: Section B — Achievements */}
+      {/* SESSION 3: ACHIEVEMENTS AND RELATED CONTENT */}
       {currentStep === 2 && (
         <div className="space-y-6">
           <AchievementsSection
@@ -806,50 +774,34 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
         </div>
       )}
 
-      {/* Step 4: Section 4 — Photographs & Quality Validation */}
+      {/* SESSION 4: VERIFICATION AND FINAL REVIEW */}
       {currentStep === 3 && (
         <div className="space-y-6">
-          <PhotographsSection
-            submissionId={submissionId}
-            photographs={photographs}
-            onPhotographsChange={setPhotographs}
-            onDraftDirtyChange={setHasUnsavedPhotographs}
+          <Card
+            title="Session 4: Verification and Final Review"
+            subtitle="Confirm the verification statement, review the validation summary across all sections, and confirm verification routing."
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-6 py-4 shadow-card">
-            <SecondaryButton
-              type="button"
-              variant="outline"
-              leftIcon={ArrowLeft}
-              onClick={handlePrevious}
-            >
-              Previous
-            </SecondaryButton>
+          {/* A. Verification Statement & B. Validation Summary */}
+          <FinalValidationSummary
+            unitValues={watchedValues}
+            events={events}
+            achievements={achievements}
+            photographs={photographs}
+            verificationConfirmed={verificationConfirmed}
+            onVerificationChange={(checked) => {
+              setVerificationConfirmed(checked);
+              setSubmitValidationErrors([]);
+            }}
+            onJumpToStep={(stepIdx) => setCurrentStep(stepIdx)}
+            verificationInputRef={verificationInputRef}
+            serverValidationErrors={submitValidationErrors}
+            disabled={submittingFinal}
+          />
 
-            <div className="flex flex-wrap items-center gap-3">
-              <SecondaryButton
-                type="button"
-                variant="teal"
-                leftIcon={Save}
-                isLoading={saveStatus === 'saving'}
-                onClick={handleManualSaveDraft}
-              >
-                Save Draft
-              </SecondaryButton>
-
-              <PrimaryButton type="button" rightIcon={ArrowRight} onClick={handleNext}>
-                Next
-              </PrimaryButton>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Step 5: Documents, Statistical Data & Final Submission */}
-      {currentStep === 4 && (
-        <div className="space-y-6">
+          {/* C. Verification Routing (Final component in review session) */}
           <Card
-            title="Verification Routing"
+            title="C. Verification Routing"
             subtitle="Choose which Sector Administrator should receive this newsletter for verification and validation."
           >
             <SelectDropdown
@@ -862,40 +814,6 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
               {...register('designatedCategory')}
             />
           </Card>
-
-          <DocumentsAndStatsSection
-            submissionId={submissionId}
-            wordDocument={wordDocument}
-            onWordDocumentChange={(doc) => {
-              setWordDocument(doc);
-              setSubmitValidationErrors([]);
-            }}
-            supportingDataOption={supportingDataOption}
-            onSupportingDataOptionChange={setSupportingDataOption}
-            statisticalTables={statisticalTables}
-            onStatisticalTablesChange={setStatisticalTables}
-            statisticalFile={statisticalFile}
-            onStatisticalFileChange={setStatisticalFile}
-            chartEntries={chartEntries}
-            onChartEntriesChange={setChartEntries}
-          />
-
-          <FinalValidationSummary
-            unitValues={watchedValues}
-            events={events}
-            achievements={achievements}
-            photographs={photographs}
-            wordDocument={wordDocument}
-            verificationConfirmed={verificationConfirmed}
-            onVerificationChange={(checked) => {
-              setVerificationConfirmed(checked);
-              setSubmitValidationErrors([]);
-            }}
-            onJumpToStep={(stepIdx) => setCurrentStep(stepIdx)}
-            verificationInputRef={verificationInputRef}
-            serverValidationErrors={submitValidationErrors}
-            disabled={submittingFinal}
-          />
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-6 py-4 shadow-card">
             <SecondaryButton

@@ -32,7 +32,7 @@ const rowParamSchema = z.object({ submissionId: objectIdSchema, rowId: objectIdS
 const chartParamSchema = z.object({ submissionId: objectIdSchema, chartId: objectIdSchema });
 const downloadParamSchema = z.object({
   submissionId: objectIdSchema,
-  assetType: z.enum(['word', 'statistical', 'chart', 'photograph']),
+  assetType: z.enum(['word', 'statistical', 'chart', 'photograph', 'document']),
 });
 const fileParamSchema = z.object({ fileId: objectIdSchema });
 

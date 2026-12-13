@@ -26,6 +26,19 @@ function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function countSubmissionPhotographs(sub) {
+  const legacyCount = sub.photographs?.length || 0;
+  const eventCount = (sub.events || []).reduce(
+    (sum, ev) => sum + (ev.photographs?.length || 0),
+    0,
+  );
+  const achievementCount = (sub.achievements || []).reduce(
+    (sum, ach) => sum + (ach.photographs?.length || 0),
+    0,
+  );
+  return legacyCount + eventCount + achievementCount;
+}
+
 function buildReportMatch({
   reportingYear,
   department,
@@ -101,12 +114,35 @@ export async function getSummaryReport(filters = { reportingYear: 2026 }) {
     Submission.aggregate([
       ...(Object.keys(match).length ? [{ $match: match }] : []),
       {
+        $project: {
+          eventsCount: { $size: { $ifNull: ['$events', []] } },
+          achievementsCount: { $size: { $ifNull: ['$achievements', []] } },
+          legacyPhotoCount: { $size: { $ifNull: ['$photographs', []] } },
+          eventPhotoCount: {
+            $reduce: {
+              input: { $ifNull: ['$events', []] },
+              initialValue: 0,
+              in: { $add: ['$$value', { $size: { $ifNull: ['$$this.photographs', []] } }] },
+            },
+          },
+          achievementPhotoCount: {
+            $reduce: {
+              input: { $ifNull: ['$achievements', []] },
+              initialValue: 0,
+              in: { $add: ['$$value', { $size: { $ifNull: ['$$this.photographs', []] } }] },
+            },
+          },
+        },
+      },
+      {
         $group: {
           _id: null,
           totalSubmissions: { $sum: 1 },
-          totalEvents: { $sum: { $size: '$events' } },
-          totalAchievements: { $sum: { $size: '$achievements' } },
-          totalPhotographs: { $sum: { $size: '$photographs' } },
+          totalEvents: { $sum: '$eventsCount' },
+          totalAchievements: { $sum: '$achievementsCount' },
+          totalPhotographs: {
+            $sum: { $add: ['$legacyPhotoCount', '$eventPhotoCount', '$achievementPhotoCount'] },
+          },
         },
       },
     ]),
@@ -284,7 +320,7 @@ export async function getAnalyticsReport(filters = {}) {
     d.total += 1;
     d.eventsCount += sub.events?.length || 0;
     d.achievementsCount += sub.achievements?.length || 0;
-    d.photographsCount += sub.photographs?.length || 0;
+    d.photographsCount += countSubmissionPhotographs(sub);
 
     if (APPROVED_STATUSES.includes(sub.submissionStatus)) d.approved += 1;
     else if (PENDING_STATUSES.includes(sub.submissionStatus)) {
@@ -383,7 +419,7 @@ export async function getAnalyticsReport(filters = {}) {
     updatedAt: s.updatedAt,
     eventsCount: s.events?.length || 0,
     achievementsCount: s.achievements?.length || 0,
-    photographsCount: s.photographs?.length || 0,
+    photographsCount: countSubmissionPhotographs(s),
     statisticalTablesCount: s.statisticalTables?.length || 0,
   }));
 
@@ -463,29 +499,62 @@ export async function getConsolidatedNewsletterSummary(filters = {}) {
         designations: ev.designations,
         participantsBeneficiaries: ev.participantsBeneficiaries,
         outcome: ev.outcome,
+        photographsCount: ev.photographs?.length || 0,
+        documentsCount: ev.documents?.length || 0,
+        chartsCount: ev.charts?.length || 0,
       })),
       achievements: (sub.achievements || []).map((ach) => ({
         achievementTitle: ach.achievementTitle,
         date: ach.date,
+        reportingPeriod: ach.reportingPeriod,
+        achievementCategory: ach.achievementCategory,
         recipientName: ach.recipientName,
         designation: ach.designation,
         awardingInstitution: ach.awardingInstitution,
-        rankPrize: ach.rankPrize,
+        rankPrize: ach.rankPosition || ach.rankPrize || '',
         place: ach.place,
         description: ach.description,
+        photographsCount: ach.photographs?.length || 0,
+        documentsCount: ach.documents?.length || 0,
+        chartsCount: ach.charts?.length || 0,
       })),
-      photographs: (sub.photographs || []).map((ph) => ({
-        date: ph.date,
-        title: ph.title,
-        venue: ph.venue,
-        namesAndDesignations: ph.namesAndDesignations,
-        significance: ph.significance,
-        caption: ph.caption,
-        qualityStatus: ph.qualityReport?.status || 'PASS',
-        width: ph.width,
-        height: ph.height,
-        originalFileUrl: ph.originalFileUrl,
-      })),
+      photographs: [
+        ...(sub.photographs || []).map((ph) => ({
+          date: ph.date,
+          title: ph.title,
+          venue: ph.venue,
+          namesAndDesignations: ph.namesAndDesignations,
+          significance: ph.significance,
+          caption: ph.caption,
+          qualityStatus: ph.qualityReport?.status || 'PASS',
+          width: ph.width,
+          height: ph.height,
+          originalFileUrl: ph.originalFileUrl,
+        })),
+        ...(sub.events || []).flatMap((ev) =>
+          (ev.photographs || []).map((ph) => ({
+            title: ph.title,
+            qualityStatus: ph.qualityReport?.status || 'PASS',
+            width: ph.width,
+            height: ph.height,
+            originalFileUrl: ph.originalFileUrl,
+          })),
+        ),
+        ...(sub.achievements || []).flatMap((ach) =>
+          (ach.photographs || []).map((ph) => ({
+            date: ph.date,
+            title: ph.title,
+            venue: ph.venue,
+            namesAndDesignations: ph.namesAndDesignations,
+            significance: ph.significance,
+            caption: ph.caption,
+            qualityStatus: ph.qualityReport?.status || 'PASS',
+            width: ph.width,
+            height: ph.height,
+            originalFileUrl: ph.originalFileUrl,
+          })),
+        ),
+      ],
       statisticalIndicators,
       chartIndicators,
       statisticalFile: sub.statisticalFile?.originalFileName

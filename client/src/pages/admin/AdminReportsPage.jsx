@@ -496,7 +496,7 @@ export function AdminReportsPage() {
 
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Year at a Glance
+                    Year Highlights - JAN 2026 - DEC 2026
                   </p>
                   <p className="mt-1 text-sm leading-relaxed text-tce-text">
                     {item.yearAtAGlance}
@@ -527,12 +527,15 @@ export function AdminReportsPage() {
                     </p>
                     {item.achievements.length > 0 ? (
                       <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-700">
-                        {item.achievements.map((ach, i) => (
-                          <li key={i}>
-                            <span className="font-medium">{ach.achievementTitle}</span> —{' '}
-                            {ach.recipientName} ({ach.rankPrize})
-                          </li>
-                        ))}
+                        {item.achievements.map((ach, i) => {
+                          const detail = [ach.recipientName, ach.rankPrize].filter(Boolean).join(' — ');
+                          return (
+                            <li key={i}>
+                              <span className="font-medium">{ach.achievementTitle}</span>
+                              {detail ? ` — ${detail}` : ''}
+                            </li>
+                          );
+                        })}
                       </ul>
                     ) : (
                       <p className="mt-1 text-xs text-slate-500">None reported</p>

@@ -135,6 +135,8 @@ export const downloadDocumentMeta = asyncHandler(async (req, res) => {
     req.params.assetType,
     req.query.itemId,
     req.query.slot,
+    req.query.parentType,
+    req.query.parentId,
   );
   return sendSuccess(res, {
     message: 'Authorized download link retrieved',

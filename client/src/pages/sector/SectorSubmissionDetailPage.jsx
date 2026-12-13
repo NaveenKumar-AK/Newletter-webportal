@@ -28,7 +28,7 @@ const EDITABLE_FIELDS = [
   ['inChargeName', 'In-charge name'],
   ['designation', 'Designation'],
   ['reportingYear', 'Reporting year'],
-  ['yearAtAGlance', 'Year at a Glance'],
+  ['yearAtAGlance', 'Year Highlights - JAN 2026 - DEC 2026'],
 ];
 
 const RECORD_FIELDS = {
@@ -43,14 +43,21 @@ const RECORD_FIELDS = {
     { key: 'outcome', label: 'Outcome', type: 'textarea' },
   ],
   achievements: [
-    { key: 'achievementTitle', label: 'Achievement title' },
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'recipientName', label: 'Recipient name' },
-    { key: 'designation', label: 'Designation' },
+    { key: 'achievementTitle', label: 'Achievement / Activity title' },
+    { key: 'reportingPeriod', label: 'Date or Reporting Period' },
+    { key: 'achievementCategory', label: 'Achievement category' },
+    { key: 'studentsParticipated', label: 'Students participated' },
+    { key: 'facultyParticipated', label: 'Faculty participated' },
+    { key: 'participantsBeneficiaries', label: 'Participants / beneficiaries' },
+    { key: 'organisedBy', label: 'Organised by' },
     { key: 'awardingInstitution', label: 'Awarding institution' },
-    { key: 'rankPrize', label: 'Rank / prize' },
-    { key: 'place', label: 'Place' },
-    { key: 'description', label: 'Description', type: 'textarea' },
+    { key: 'awardRecognitionDetails', label: 'Award / recognition details' },
+    { key: 'rankPosition', label: 'Rank / position' },
+    { key: 'prizeDetails', label: 'Prize details' },
+    { key: 'place', label: 'Place / location' },
+    { key: 'keyPersons', label: 'Key persons / coordinators' },
+    { key: 'description', label: 'Description / details', type: 'textarea' },
+    { key: 'additionalRemarks', label: 'Additional remarks', type: 'textarea' },
   ],
 };
 
@@ -92,10 +99,19 @@ export function SectorSubmissionDetailPage() {
               (current?.[collection] || []).map((item) => [
                 item._id,
                 Object.fromEntries(
-                  fields.map(({ key, type }) => [
-                    key,
-                    type === 'date' ? formatDateInput(item[key]) : item[key] ?? '',
-                  ]),
+                  fields.map(({ key, type }) => {
+                    let val = item[key];
+                    if (collection === 'achievements') {
+                      if (key === 'reportingPeriod' && !val && item.date) {
+                        val = formatDateInput(item.date);
+                      } else if (key === 'rankPosition' && !val && item.rankPrize) {
+                        val = item.rankPrize;
+                      } else if (key === 'keyPersons' && !val && item.recipientName) {
+                        val = item.recipientName;
+                      }
+                    }
+                    return [key, type === 'date' ? formatDateInput(val) : val ?? ''];
+                  }),
                 ),
               ]),
             ),
@@ -210,7 +226,7 @@ export function SectorSubmissionDetailPage() {
           <div><dt className="text-slate-500">Submitted</dt><dd className="font-medium">{formatDisplayDateTime(submission.submittedAt)}</dd></div>
           <div><dt className="text-slate-500">User verification</dt><dd className="font-medium">{submission.verificationStatus || '—'}{submission.verificationConfirmedAt ? ` · ${formatDisplayDateTime(submission.verificationConfirmedAt)}` : ''}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">Description</dt><dd className="whitespace-pre-wrap">{submission.description || '—'}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-slate-500">Year at a Glance</dt><dd className="whitespace-pre-wrap">{submission.yearAtAGlance || '—'}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-slate-500">Year Highlights - JAN 2026 - DEC 2026</dt><dd className="whitespace-pre-wrap">{submission.yearAtAGlance || '—'}</dd></div>
         </dl>
       </Card>
 
@@ -312,6 +328,48 @@ export function SectorSubmissionDetailPage() {
                           </div>
                         ))}
                       </dl>
+                    )}
+                    {(item.photographs?.length > 0 || item.documents?.length > 0 || item.charts?.length > 0) && (
+                      <div className="mt-3 space-y-2 border-t border-slate-200 pt-2 text-xs">
+                        {item.photographs?.length > 0 && (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {item.photographs.map((ph) => (
+                              <div key={ph._id || ph.publicId} className="overflow-hidden rounded border border-slate-200">
+                                <a href={resolveApiFileUrl(ph.originalFileUrl)} target="_blank" rel="noopener noreferrer">
+                                  <img className="h-28 w-full object-cover" src={resolveApiFileUrl(ph.originalFileUrl)} alt={ph.caption || ph.title} />
+                                </a>
+                                <p className="p-1.5 font-medium text-slate-700">{ph.title}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {item.documents?.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {item.documents.map((doc) => (
+                              <a key={doc._id || doc.publicId} className="font-medium text-tce-secondary underline" href={resolveApiFileUrl(doc.fileUrl)} target="_blank" rel="noopener noreferrer">
+                                {doc.title || doc.originalFileName}
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                        {item.charts?.length > 0 && (
+                          <div className="space-y-1 text-slate-600">
+                            {item.charts.map((c) => (
+                              <p key={c._id || c.chartTitle}>
+                                [{c.chartType}] {c.chartTitle || c.chartCategory}
+                                {c.excelFile?.fileUrl && (
+                                  <>
+                                    {' · '}
+                                    <a className="font-medium text-tce-secondary underline" href={resolveApiFileUrl(c.excelFile.fileUrl)} target="_blank" rel="noopener noreferrer">
+                                      {c.excelFile.originalFileName}
+                                    </a>
+                                  </>
+                                )}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 );

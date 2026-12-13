@@ -67,6 +67,112 @@ const additionalOriginalFileSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const sharedPhotoAssetFields = {
+  originalFileUrl: {
+    type: String,
+    required: [true, 'Original file URL is required'],
+    trim: true,
+  },
+  publicId: {
+    type: String,
+    required: [true, 'Photograph storage ID is required'],
+    trim: true,
+  },
+  fileSize: {
+    type: Number,
+    required: [true, 'File size is required'],
+    min: [MIN_IMAGE_BYTES, 'Photograph file size must be at least 1 MB'],
+    max: [MAX_IMAGE_BYTES, 'Photograph file size cannot exceed 10 MB'],
+  },
+  mimeType: {
+    type: String,
+    required: [true, 'MIME type is required'],
+    enum: {
+      values: ALLOWED_IMAGE_MIMES,
+      message: 'Only JPG, JPEG, and PNG photographs are accepted',
+    },
+  },
+  width: {
+    type: Number,
+    required: [true, 'Image width is required'],
+    min: [1500, 'Image width must satisfy minimum print dimensions'],
+  },
+  height: {
+    type: Number,
+    required: [true, 'Image height is required'],
+    min: [1500, 'Image height must satisfy minimum print dimensions'],
+  },
+  dpiMetadata: {
+    type: dpiMetadataSchema,
+    default: () => ({}),
+  },
+  qualityReport: {
+    type: qualityReportSchema,
+    default: () => ({}),
+  },
+  additionalOriginalFiles: {
+    type: [additionalOriginalFileSchema],
+    default: [],
+    validate: {
+      validator: (arr) => Array.isArray(arr) && arr.length <= 1,
+      message: 'Maximum two original photographs are permitted per photograph entry',
+    },
+  },
+  isScreenshotWarning: {
+    type: Boolean,
+    default: false,
+  },
+  reviewWarningNote: {
+    type: String,
+    default: '',
+    trim: true,
+  },
+};
+
+function attachPrintResolutionValidator(schema) {
+  schema.pre('validate', function validateImageDimensions(next) {
+    if (this.width && this.height && !isValidPrintResolution(this.width, this.height)) {
+      this.invalidate(
+        'width',
+        'Photograph dimensions must be at least 2000 x 1500 pixels (or 1500 x 2000 portrait)',
+      );
+    }
+    if (Array.isArray(this.additionalOriginalFiles)) {
+      for (const file of this.additionalOriginalFiles) {
+        if (!isValidPrintResolution(file.width, file.height)) {
+          this.invalidate(
+            'additionalOriginalFiles',
+            'Additional photograph must be at least 2000 x 1500 pixels (or 1500 x 2000 portrait)',
+          );
+        }
+      }
+    }
+    next();
+  });
+}
+
+/**
+ * Event photograph schema preserves Photograph Title + Original Photograph Upload alone.
+ */
+export const eventPhotographSchema = new mongoose.Schema(
+  {
+    title: {
+      type: String,
+      required: [true, 'Photograph title is required'],
+      trim: true,
+      maxlength: [200, 'Photograph title cannot exceed 200 characters'],
+    },
+    ...sharedPhotoAssetFields,
+  },
+  {
+    timestamps: true,
+  },
+);
+attachPrintResolutionValidator(eventPhotographSchema);
+
+/**
+ * Achievement (and legacy global) photograph schema preserves full metadata + 20-40 word caption.
+ */
 export const photographSchema = new mongoose.Schema(
   {
     date: {
@@ -106,90 +212,13 @@ export const photographSchema = new mongoose.Schema(
         message: `Photograph caption must be between ${CAPTION_MIN_WORDS} and ${CAPTION_MAX_WORDS} words`,
       },
     },
-    originalFileUrl: {
-      type: String,
-      required: [true, 'Original file URL is required'],
-      trim: true,
-    },
-    publicId: {
-      type: String,
-      required: [true, 'Photograph storage ID is required'],
-      trim: true,
-    },
-    fileSize: {
-      type: Number,
-      required: [true, 'File size is required'],
-      min: [MIN_IMAGE_BYTES, 'Photograph file size must be at least 1 MB'],
-      max: [MAX_IMAGE_BYTES, 'Photograph file size cannot exceed 10 MB'],
-    },
-    mimeType: {
-      type: String,
-      required: [true, 'MIME type is required'],
-      enum: {
-        values: ALLOWED_IMAGE_MIMES,
-        message: 'Only JPG, JPEG, and PNG photographs are accepted',
-      },
-    },
-    width: {
-      type: Number,
-      required: [true, 'Image width is required'],
-      min: [1500, 'Image width must satisfy minimum print dimensions'],
-    },
-    height: {
-      type: Number,
-      required: [true, 'Image height is required'],
-      min: [1500, 'Image height must satisfy minimum print dimensions'],
-    },
-    dpiMetadata: {
-      type: dpiMetadataSchema,
-      default: () => ({}),
-    },
-    qualityReport: {
-      type: qualityReportSchema,
-      default: () => ({}),
-    },
-    additionalOriginalFiles: {
-      type: [additionalOriginalFileSchema],
-      default: [],
-      validate: {
-        validator: (arr) => Array.isArray(arr) && arr.length <= 1,
-        message: 'Maximum two original photographs are permitted per photograph entry',
-      },
-    },
-    isScreenshotWarning: {
-      type: Boolean,
-      default: false,
-    },
-    reviewWarningNote: {
-      type: String,
-      default: '',
-      trim: true,
-    },
+    ...sharedPhotoAssetFields,
   },
   {
     timestamps: true,
   },
 );
-
-photographSchema.pre('validate', function validateImageDimensions(next) {
-  if (this.width && this.height && !isValidPrintResolution(this.width, this.height)) {
-    this.invalidate(
-      'width',
-      'Photograph dimensions must be at least 2000 x 1500 pixels (or 1500 x 2000 portrait)',
-    );
-  }
-  if (Array.isArray(this.additionalOriginalFiles)) {
-    for (const file of this.additionalOriginalFiles) {
-      if (!isValidPrintResolution(file.width, file.height)) {
-        this.invalidate(
-          'additionalOriginalFiles',
-          'Additional photograph must be at least 2000 x 1500 pixels (or 1500 x 2000 portrait)',
-        );
-      }
-    }
-  }
-  next();
-});
+attachPrintResolutionValidator(photographSchema);
 
 export const Photograph = mongoose.model('Photograph', photographSchema);
 export default Photograph;

@@ -26,6 +26,9 @@ import {
   isEditableStatus,
 } from './submissionWorkflow.service.js';
 import { createSubmissionStatusNotification } from './notification.service.js';
+import { cleanupParentItemAssets } from './nestedAttachment.service.js';
+import { cleanupMongoPhotos } from './photoStorage.service.js';
+import { cleanupGridFsFiles } from './gridfsStorage.service.js';
 
 function assertSubmissionAccess(submission, actor) {
   if (!submission) {
@@ -214,26 +217,41 @@ export async function updateSubmission(submissionId, actor, updates) {
   return submission;
 }
 
+function validatePhotoAssetFields(photo, label) {
+  const errors = [];
+  if (!photo.originalFileUrl || !photo.publicId) {
+    errors.push(`${label} must include at least one uploaded original photograph.`);
+  }
+  if ((photo.additionalOriginalFiles?.length || 0) > 1) {
+    errors.push(`${label} exceeds the maximum of two original photographs.`);
+  }
+  if (!isValidPrintResolution(photo.width, photo.height)) {
+    errors.push(`${label}: Image resolution is below the required 2000 × 1500 pixels.`);
+  }
+  if (photo.fileSize < MIN_IMAGE_BYTES || photo.fileSize > MAX_IMAGE_BYTES) {
+    errors.push(`${label}: Image file size must be between 1 MB and 10 MB.`);
+  }
+  return errors;
+}
+
 export function buildSubmissionValidationSummary(
   submission,
   verificationConfirmed = false,
-  requireNewsletterDetails = false,
 ) {
-  const unitValid =
-    (!requireNewsletterDetails ||
-      (Boolean(submission.title?.trim().length >= 2) &&
-        Boolean(submission.description?.trim().length >= 2))) &&
+  const unitDetailsValid =
     Boolean(submission.departmentUnit?.trim().length >= 2) &&
     Boolean(submission.inChargeName?.trim().length >= 2) &&
     Boolean(submission.designation?.trim().length >= 2) &&
-    Boolean(submission.designatedCategory) &&
-    isWithinWordRange(
-      submission.yearAtAGlance,
-      YEAR_AT_A_GLANCE_MIN_WORDS,
-      YEAR_AT_A_GLANCE_MAX_WORDS,
-    );
+    Boolean(submission.designatedCategory);
 
-  const eventsValid = (submission.events || []).every(
+  const yearHighlightsValid = isWithinWordRange(
+    submission.yearAtAGlance,
+    YEAR_AT_A_GLANCE_MIN_WORDS,
+    YEAR_AT_A_GLANCE_MAX_WORDS,
+  );
+
+  const events = submission.events || [];
+  const eventsValid = events.every(
     (ev) =>
       ev.date &&
       ev.title?.trim() &&
@@ -245,62 +263,101 @@ export function buildSubmissionValidationSummary(
       ev.outcome?.trim(),
   );
 
-  const achievementsValid = (submission.achievements || []).every(
+  const eventPhotoErrors = [];
+  let anyEventPhotoWarnings = false;
+  events.forEach((ev, evIdx) => {
+    (ev.photographs || []).forEach((photo, phIdx) => {
+      const label = `Event #${evIdx + 1} Photograph #${phIdx + 1}`;
+      if (!photo.title?.trim()) {
+        eventPhotoErrors.push(`${label}: Photograph Title is required.`);
+      }
+      eventPhotoErrors.push(...validatePhotoAssetFields(photo, label));
+      if (photo.qualityReport?.requiresAdminReview || photo.isScreenshotWarning) {
+        anyEventPhotoWarnings = true;
+      }
+    });
+  });
+
+  const eventDocErrors = [];
+  events.forEach((ev, evIdx) => {
+    (ev.documents || []).forEach((doc, docIdx) => {
+      if (!doc.fileUrl || !doc.publicId || !doc.originalFileName) {
+        eventDocErrors.push(`Event #${evIdx + 1} Document #${docIdx + 1} is incomplete.`);
+      }
+    });
+  });
+
+  const achievements = submission.achievements || [];
+  const achievementsValid = achievements.every(
     (ach) =>
       ach.achievementTitle?.trim() &&
-      ach.date &&
-      ach.recipientName?.trim() &&
-      ach.designation?.trim() &&
-      ach.awardingInstitution?.trim() &&
-      ach.rankPrize?.trim() &&
-      ach.place?.trim() &&
+      (ach.date || ach.reportingPeriod?.trim()) &&
       ach.description?.trim(),
   );
 
-  const photoErrors = [];
-  let anyPhotoWarnings = false;
+  const achievementPhotoErrors = [];
+  let anyAchievementPhotoWarnings = false;
+  achievements.forEach((ach, achIdx) => {
+    (ach.photographs || []).forEach((photo, phIdx) => {
+      const label = `Achievement #${achIdx + 1} Photograph #${phIdx + 1}`;
+      if (!isWithinWordRange(photo.caption, CAPTION_MIN_WORDS, CAPTION_MAX_WORDS)) {
+        achievementPhotoErrors.push(`${label}: Please provide a caption containing 20–40 words.`);
+      }
+      achievementPhotoErrors.push(...validatePhotoAssetFields(photo, label));
+      if (photo.qualityReport?.requiresAdminReview || photo.isScreenshotWarning) {
+        anyAchievementPhotoWarnings = true;
+      }
+    });
+  });
+
+  // Also check legacy top-level photographs if any exist on older records
+  const legacyPhotoErrors = [];
+  let anyLegacyPhotoWarnings = false;
   (submission.photographs || []).forEach((photo, idx) => {
     const label = `Photograph #${idx + 1}`;
-    if (!photo.originalFileUrl || !photo.publicId) {
-      photoErrors.push(`${label} must include at least one uploaded original photograph.`);
-    }
-    if ((photo.additionalOriginalFiles?.length || 0) > 1) {
-      photoErrors.push(`${label} exceeds the maximum of two original photographs.`);
-    }
     if (!isWithinWordRange(photo.caption, CAPTION_MIN_WORDS, CAPTION_MAX_WORDS)) {
-      photoErrors.push(`${label}: Please provide a caption containing 20–40 words.`);
+      legacyPhotoErrors.push(`${label}: Please provide a caption containing 20–40 words.`);
     }
-    if (!isValidPrintResolution(photo.width, photo.height)) {
-      photoErrors.push(`${label}: Image resolution is below the required 2000 × 1500 pixels.`);
-    }
-    if (photo.fileSize < MIN_IMAGE_BYTES || photo.fileSize > MAX_IMAGE_BYTES) {
-      photoErrors.push(`${label}: Image file size must be between 1 MB and 10 MB.`);
-    }
+    legacyPhotoErrors.push(...validatePhotoAssetFields(photo, label));
     if (photo.qualityReport?.requiresAdminReview || photo.isScreenshotWarning) {
-      anyPhotoWarnings = true;
+      anyLegacyPhotoWarnings = true;
     }
   });
 
-  const documentValid = Boolean(
-    submission.wordDocument?.fileUrl &&
-      submission.wordDocument?.publicId &&
-      submission.wordDocument?.originalFileName,
-  );
+  const achievementDocErrors = [];
+  achievements.forEach((ach, achIdx) => {
+    (ach.documents || []).forEach((doc, docIdx) => {
+      if (!doc.fileUrl || !doc.publicId || !doc.originalFileName) {
+        achievementDocErrors.push(`Achievement #${achIdx + 1} Document #${docIdx + 1} is incomplete.`);
+      }
+    });
+  });
+
+  const photoErrors = [...eventPhotoErrors, ...achievementPhotoErrors, ...legacyPhotoErrors];
+  const anyPhotoWarnings =
+    anyEventPhotoWarnings || anyAchievementPhotoWarnings || anyLegacyPhotoWarnings;
 
   const verificationValid = Boolean(verificationConfirmed);
 
   const sections = {
-    unitDetails: unitValid,
+    unitDetails: unitDetailsValid,
+    yearHighlights: yearHighlightsValid,
     events: eventsValid,
+    eventPhotographs: eventPhotoErrors.length === 0,
+    eventDocuments: eventDocErrors.length === 0,
+    eventCharts: true,
     achievements: achievementsValid,
-    photographs: photoErrors.length === 0,
-    document: documentValid,
+    achievementPhotographs: achievementPhotoErrors.length === 0 && legacyPhotoErrors.length === 0,
+    achievementDocuments: achievementDocErrors.length === 0,
+    achievementCharts: true,
     verification: verificationValid,
   };
 
   return {
     sections,
     photoErrors,
+    eventPhotoErrors,
+    achievementPhotoErrors,
     anyPhotoWarnings,
     allValid: Object.values(sections).every(Boolean),
   };
@@ -333,13 +390,19 @@ export async function submitSubmissionForReview(
     actor.role,
   );
 
-  const summary = buildSubmissionValidationSummary(submission, verificationConfirmed, true);
+  const summary = buildSubmissionValidationSummary(submission, verificationConfirmed);
   const validationErrors = [];
 
   if (!summary.sections.unitDetails) {
     validationErrors.push({
       section: 'unitDetails',
-      message: `Unit details and Year at a Glance (${YEAR_AT_A_GLANCE_MIN_WORDS}–${YEAR_AT_A_GLANCE_MAX_WORDS} words) must be complete before submitting.`,
+      message: 'Unit details (Department / Unit, In-charge Name, Designation, Verification Routing) must be complete before submitting.',
+    });
+  }
+  if (!summary.sections.yearHighlights) {
+    validationErrors.push({
+      section: 'yearHighlights',
+      message: `Year Highlights - JAN 2026 - DEC 2026 (${YEAR_AT_A_GLANCE_MIN_WORDS}–${YEAR_AT_A_GLANCE_MAX_WORDS} words) must be complete before submitting.`,
     });
   }
   if (!summary.sections.events) {
@@ -348,22 +411,34 @@ export async function submitSubmissionForReview(
       message: 'One or more event entries are incomplete.',
     });
   }
+  if (!summary.sections.eventPhotographs) {
+    validationErrors.push({
+      section: 'eventPhotographs',
+      message: summary.eventPhotoErrors[0] || 'One or more event photograph entries failed validation.',
+    });
+  }
+  if (!summary.sections.eventDocuments) {
+    validationErrors.push({
+      section: 'eventDocuments',
+      message: 'One or more event document entries are incomplete.',
+    });
+  }
   if (!summary.sections.achievements) {
     validationErrors.push({
       section: 'achievements',
       message: 'One or more achievement entries are incomplete.',
     });
   }
-  if (!summary.sections.photographs) {
+  if (!summary.sections.achievementPhotographs) {
     validationErrors.push({
-      section: 'photographs',
-      message: summary.photoErrors[0] || 'One or more photograph entries failed validation.',
+      section: 'achievementPhotographs',
+      message: summary.achievementPhotoErrors[0] || summary.photoErrors[0] || 'One or more achievement photograph entries failed validation.',
     });
   }
-  if (!summary.sections.document) {
+  if (!summary.sections.achievementDocuments) {
     validationErrors.push({
-      section: 'document',
-      message: 'A valid one A4-page Word document (.docx) is required before submitting.',
+      section: 'achievementDocuments',
+      message: 'One or more achievement document entries are incomplete.',
     });
   }
   if (!summary.sections.verification) {
@@ -482,7 +557,27 @@ export async function deleteDraftSubmission(submissionId, actor) {
     throw new ApiError(400, 'Only DRAFT submissions can be deleted');
   }
 
+  const events = submission.events || [];
+  const achievements = submission.achievements || [];
+  const legacyPhotoIds = (submission.photographs || []).flatMap((p) => [
+    p.publicId,
+    ...(p.additionalOriginalFiles || []).map((f) => f.publicId),
+  ]);
+  const legacyDocIds = [
+    submission.wordDocument?.publicId,
+    submission.statisticalFile?.publicId,
+    ...(submission.chartEntries || []).map((c) => c.excelFile?.publicId),
+  ].filter(Boolean);
+
   await submission.deleteOne();
+
+  await Promise.all([
+    ...events.map((ev) => cleanupParentItemAssets(ev)),
+    ...achievements.map((ach) => cleanupParentItemAssets(ach)),
+    legacyPhotoIds.length > 0 ? cleanupMongoPhotos(legacyPhotoIds) : Promise.resolve(),
+    legacyDocIds.length > 0 ? cleanupGridFsFiles('documents', legacyDocIds) : Promise.resolve(),
+  ]);
+
   return { deletedId: submission._id };
 }
 
@@ -559,8 +654,12 @@ export async function removeSubmissionSubItem(submissionId, itemId, actor, field
     throw new ApiError(404, `Item not found in ${fieldName}`);
   }
 
+  const itemSnapshot = item.toObject ? item.toObject() : { ...item };
   item.deleteOne();
   await submission.save();
+  if (fieldName === 'events' || fieldName === 'achievements') {
+    await cleanupParentItemAssets(itemSnapshot);
+  }
   if (previousSnapshot) {
     await SubmissionVersion.create({
       submissionId: submission._id,
