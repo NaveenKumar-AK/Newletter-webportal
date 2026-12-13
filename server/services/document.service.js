@@ -34,7 +34,12 @@ function assertSubmissionAccess(submission, actor) {
   if (!submission) {
     throw new ApiError(404, 'Submission not found');
   }
-  if (actor.role !== ROLES.ADMIN && String(submission.userId) !== String(actor._id)) {
+  const isOwner = String(submission.userId) === String(actor._id);
+  const isAssignedSectorAdmin =
+    actor.role === ROLES.SECTOR_ADMIN &&
+    String(submission.sectorAdminId) === String(actor._id) &&
+    submission.designatedCategory === actor.designatedCategory;
+  if (actor.role !== ROLES.ADMIN && !isOwner && !isAssignedSectorAdmin) {
     throw new ApiError(403, 'You are not authorized to access this submission');
   }
 }
@@ -362,16 +367,22 @@ export async function getAuthorizedDocumentFile(fileId, actor) {
   if (actor.role !== ROLES.ADMIN) {
     const submissionId = file.metadata?.submissionId;
     const submission = submissionId
-      ? await Submission.findById(submissionId).select('userId')
+      ? await Submission.findById(submissionId).select('userId sectorAdminId designatedCategory')
       : await Submission.findOne({
           $or: [
             { 'wordDocument.publicId': String(file._id) },
             { 'statisticalFile.publicId': String(file._id) },
             { 'chartEntries.excelFile.publicId': String(file._id) },
           ],
-        }).select('userId');
+        }).select('userId sectorAdminId designatedCategory');
 
-    if (!submission || String(submission.userId) !== String(actor._id)) {
+    const isOwner = submission && String(submission.userId) === String(actor._id);
+    const isAssignedSectorAdmin =
+      submission &&
+      actor.role === ROLES.SECTOR_ADMIN &&
+      String(submission.sectorAdminId) === String(actor._id) &&
+      submission.designatedCategory === actor.designatedCategory;
+    if (!submission || (!isOwner && !isAssignedSectorAdmin)) {
       stream.destroy();
       throw new ApiError(403, 'You are not authorized to access this document');
     }

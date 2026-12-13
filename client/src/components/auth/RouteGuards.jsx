@@ -4,7 +4,9 @@ import { useAuth } from '../../hooks/useAuth.js';
 import { LoadingSkeleton } from '../ui/LoadingSkeleton.jsx';
 
 export function getDashboardPathForRole(role) {
-  return role === 'ADMIN' ? '/admin/dashboard' : '/user/dashboard';
+  if (role === 'ADMIN') return '/admin/dashboard';
+  if (role === 'SECTOR_ADMIN') return '/sector/dashboard';
+  return '/user/dashboard';
 }
 
 export function ProtectedRoute({ allowedRoles }) {
@@ -20,7 +22,11 @@ export function ProtectedRoute({ allowedRoles }) {
   }
 
   if (!isAuthenticated) {
-    const loginPath = allowedRoles?.includes('ADMIN') ? '/admin/login' : '/user/login';
+    const loginPath = allowedRoles?.includes('ADMIN')
+      ? '/admin/login'
+      : allowedRoles?.includes('SECTOR_ADMIN')
+        ? '/sector/login'
+        : '/user/login';
     return <Navigate to={loginPath} state={{ from: location }} replace />;
   }
 

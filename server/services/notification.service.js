@@ -4,10 +4,35 @@ import { ApiError } from '../utils/ApiError.js';
 import { sendSubmissionStatusEmail } from './email.service.js';
 
 const STATUS_NOTIFICATION_TEMPLATES = {
+  SECTOR_SUBMISSION_RECEIVED: {
+    title: 'New Submission Awaiting Sector Verification',
+    buildMessage: (dept) =>
+      `A new Annual Newsletter 2026 submission for ${dept} is waiting for your verification.`,
+  },
+  ADMIN_SUBMISSION_RECEIVED: {
+    title: 'Submission Awaiting Admin Approval',
+    buildMessage: (dept) =>
+      `The sector administrator has verified the Annual Newsletter 2026 submission for ${dept}.`,
+  },
+  SECTOR_CHANGES_REQUESTED: {
+    title: 'Changes Requested by Sector Administrator',
+    buildMessage: (dept, remarks) =>
+      `Corrections were requested on your submission for ${dept}.${remarks ? ` Remarks: ${remarks}` : ''}`,
+  },
+  ADMIN_CHANGES_REQUESTED: {
+    title: 'Admin Requested Changes',
+    buildMessage: (dept, remarks) =>
+      `The Admin requested changes to the submission for ${dept}.${remarks ? ` Remarks: ${remarks}` : ''}`,
+  },
+  SECTOR_VERIFIED: {
+    title: 'Submission Forwarded to Admin',
+    buildMessage: (dept) =>
+      `Your submission for ${dept} was verified by the sector administrator and forwarded to Admin.`,
+  },
   SUBMISSION_RECEIVED: {
     title: 'Submission Received',
     buildMessage: (dept) =>
-      `Your Annual Newsletter 2026 submission for ${dept} has been received and queued for editorial review.`,
+      `Your Annual Newsletter 2026 submission for ${dept} has been received and queued for sector verification.`,
   },
   UNDER_REVIEW: {
     title: 'Submission Under Review',
@@ -34,17 +59,28 @@ const STATUS_NOTIFICATION_TEMPLATES = {
 /**
  * Records a persistent dashboard notification and triggers transactional email if configured.
  */
-export async function createSubmissionStatusNotification({ submission, statusType, remarks = '' }) {
+export async function createSubmissionStatusNotification({
+  submission,
+  statusType,
+  remarks = '',
+  recipientId,
+}) {
   const template = STATUS_NOTIFICATION_TEMPLATES[statusType];
   if (!template || !submission) return null;
 
   const owner = await User.findById(submission.userId).select(
     'inChargeName officialEmail departmentUnitName',
   );
+  const recipient = recipientId
+    ? await User.findById(recipientId).select('inChargeName officialEmail departmentUnitName')
+    : owner;
+  if (recipientId && !recipient) {
+    throw new ApiError(404, 'Notification recipient not found');
+  }
   const deptName = submission.departmentUnit || owner?.departmentUnitName || 'your department';
 
   const notification = await Notification.create({
-    userId: submission.userId,
+    userId: recipient?._id || submission.userId,
     submissionId: submission._id,
     type: statusType,
     title: template.title,
@@ -52,11 +88,11 @@ export async function createSubmissionStatusNotification({ submission, statusTyp
     remarks: remarks || '',
   });
 
-  if (owner?.officialEmail) {
+  if (recipient?.officialEmail) {
     try {
       await sendSubmissionStatusEmail({
-        to: owner.officialEmail,
-        name: owner.inChargeName,
+        to: recipient.officialEmail,
+        name: recipient.inChargeName,
         departmentUnit: deptName,
         statusType,
         submissionId: submission._id,

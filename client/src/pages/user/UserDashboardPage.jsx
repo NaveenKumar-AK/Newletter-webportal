@@ -174,7 +174,7 @@ export function UserDashboardPage() {
             </PrimaryButton>
           )}
 
-          {row.submissionStatus === 'CHANGES_REQUESTED' && (
+          {['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(row.submissionStatus) && (
             <SecondaryButton
               size="sm"
               variant="teal"

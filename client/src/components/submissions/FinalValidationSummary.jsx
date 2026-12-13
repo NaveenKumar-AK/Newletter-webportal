@@ -45,6 +45,8 @@ export function evaluateSubmissionSections({
 }) {
   const yearWords = countWords(unitValues.yearAtAGlance || '');
   const unitValid =
+    Boolean(unitValues.title?.trim()?.length >= 2) &&
+    Boolean(unitValues.description?.trim()?.length >= 2) &&
     Boolean(unitValues.departmentUnit?.trim()?.length >= 2) &&
     Boolean(unitValues.inChargeName?.trim()?.length >= 2) &&
     Boolean(unitValues.designation?.trim()?.length >= 2) &&
@@ -56,6 +58,8 @@ export function evaluateSubmissionSections({
     );
 
   const unitIssues = [];
+  if (!unitValues.title?.trim()) unitIssues.push('Newsletter title is required.');
+  if (!unitValues.description?.trim()) unitIssues.push('Description is required.');
   if (!unitValues.departmentUnit?.trim()) unitIssues.push('Department / Unit Name is required.');
   if (!unitValues.designatedCategory) unitIssues.push('Designated Category is required.');
   if (!unitValues.inChargeName?.trim()) unitIssues.push('In-charge Name is required.');

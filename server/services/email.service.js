@@ -63,6 +63,11 @@ export async function sendPasswordResetEmail({ to, name, resetUrl }) {
 
 const STATUS_EMAIL_LABELS = {
   SUBMISSION_RECEIVED: 'Submission Received',
+  SECTOR_SUBMISSION_RECEIVED: 'New Submission Awaiting Sector Verification',
+  ADMIN_SUBMISSION_RECEIVED: 'Submission Awaiting Admin Approval',
+  SECTOR_CHANGES_REQUESTED: 'Sector Administrator Requested Changes',
+  ADMIN_CHANGES_REQUESTED: 'Admin Requested Sector Changes',
+  SECTOR_VERIFIED: 'Submission Forwarded to Admin',
   UNDER_REVIEW: 'Submission Under Review',
   APPROVED: 'Submission Approved',
   REJECTED: 'Submission Rejected',

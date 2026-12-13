@@ -87,6 +87,28 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
     return adminAgent;
   }
 
+  async function createSectorAdminAgent() {
+    const password = 'SectorPassword@123';
+    await User.create({
+      departmentUnitName: 'Dean Academics',
+      designatedCategory: 'Dean Academics',
+      inChargeName: 'Sector Reviewer',
+      designation: 'Sector Administrator',
+      officialEmail: 'sector11@tce.edu',
+      passwordHash: await bcrypt.hash(password, 10),
+      role: ROLES.SECTOR_ADMIN,
+      accountStatus: ACCOUNT_STATUSES.ACTIVE,
+    });
+    const sectorAgent = request.agent(app);
+    const loginRes = await sectorAgent.post('/api/auth/login').send({
+      officialEmail: 'sector11@tce.edu',
+      password,
+      portalRole: ROLES.SECTOR_ADMIN,
+    });
+    expect(loginRes.status).toBe(200);
+    return sectorAgent;
+  }
+
   it('rejects submission without verification checkbox or missing Year at a Glance / Word document', async () => {
     const userAgent = await registerAndLogin('cse11@tce.edu');
     const createRes = await userAgent.post('/api/submissions').send({
@@ -114,9 +136,12 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
   it('submits validly with optional 0 events/achievements, handles Idempotency-Key retries safely, and locks post-submission edits', async () => {
     const userAgent = await registerAndLogin('it11@tce.edu', 'Department of IT');
     const otherAgent = await registerAndLogin('mech11@tce.edu', 'Department of MECH');
-    const adminAgent = await createAdminAgent();
+    await createAdminAgent();
+    const sectorAgent = await createSectorAdminAgent();
 
     const createRes = await userAgent.post('/api/submissions').send({
+      title: 'IT Annual Newsletter',
+      description: 'Department highlights for the 2026 annual newsletter.',
       yearAtAGlance: makeWords(58),
     });
     const submissionId = createRes.body.data.submission._id;
@@ -136,7 +161,8 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
     expect(submitRes.body.message).toBe(
       'Your Annual Newsletter 2026 submission has been successfully submitted.',
     );
-    expect(submitRes.body.data.submission.submissionStatus).toBe(SUBMISSION_STATUSES.SUBMITTED);
+    expect(submitRes.body.data.submission.submissionStatus)
+      .toBe(SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION);
     expect(submitRes.body.data.submission.submittedAt).toBeTruthy();
     expect(submitRes.body.data.submission.verificationConfirmed).toBe(true);
 
@@ -155,35 +181,32 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
       .send({ verificationConfirmed: true });
     expect(dupRes.status).toBe(400);
 
-    // Editing while SUBMITTED is blocked
+    // Editing while awaiting sector verification is blocked.
     const editWhileSubmitted = await userAgent
       .patch(`/api/submissions/${submissionId}`)
       .send({ yearAtAGlance: makeWords(60) });
     expect(editWhileSubmitted.status).toBe(400);
 
-    // Admin reviews -> UNDER_REVIEW -> CHANGES_REQUESTED with remarks
-    const review1 = await adminAgent
-      .patch(`/api/admin/submissions/${submissionId}/review`)
-      .send({ newStatus: SUBMISSION_STATUSES.UNDER_REVIEW, remarks: 'Checking content' });
-    expect(review1.status).toBe(200);
-    const review2 = await adminAgent
-      .patch(`/api/admin/submissions/${submissionId}/review`)
+    await sectorAgent.post(`/api/sector/submissions/${submissionId}/review`)
+      .send({ action: 'START_REVIEW' })
+      .expect(200);
+    await sectorAgent.post(`/api/sector/submissions/${submissionId}/review`)
       .send({
-        newStatus: SUBMISSION_STATUSES.CHANGES_REQUESTED,
+        action: 'REQUEST_USER_CHANGES',
         remarks: 'Clarify workshop dates in summary.',
-      });
-    expect(review2.status).toBe(200);
+      })
+      .expect(200);
 
-    // Owner can inspect review logs; other user receives 403 IDOR block
+    // Owner can inspect full review logs; other user receives 403 IDOR block.
     const ownerLogs = await userAgent.get(`/api/submissions/${submissionId}/logs`);
     expect(ownerLogs.status).toBe(200);
-    expect(ownerLogs.body.data.logs).toHaveLength(2);
+    expect(ownerLogs.body.data.logs).toHaveLength(3);
     expect(ownerLogs.body.data.logs[0].remarks).toBe('Clarify workshop dates in summary.');
 
     const otherLogs = await otherAgent.get(`/api/submissions/${submissionId}/logs`);
     expect(otherLogs.status).toBe(403);
 
-    // Editing is permitted again while CHANGES_REQUESTED, and user can resubmit
+    // Editing is permitted again only after the sector administrator requests changes.
     const reviseRes = await userAgent
       .patch(`/api/submissions/${submissionId}`)
       .send({ yearAtAGlance: makeWords(62) });
@@ -194,6 +217,7 @@ describe('Module 11: Final Submission Validation, Idempotency & Review History',
       .set('Idempotency-Key', 'idem-submit-key-002')
       .send({ verificationConfirmed: true });
     expect(resubmit.status).toBe(200);
-    expect(resubmit.body.data.submission.submissionStatus).toBe(SUBMISSION_STATUSES.SUBMITTED);
+    expect(resubmit.body.data.submission.submissionStatus)
+      .toBe(SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION);
   });
 });

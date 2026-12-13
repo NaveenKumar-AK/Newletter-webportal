@@ -20,12 +20,20 @@ const CATEGORY_FILTER_OPTIONS = [
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'ALL', label: 'All Statuses' },
-  { value: 'PENDING', label: 'Pending (Submitted + Under Review)' },
+  { value: 'PENDING', label: 'Pending Admin Review' },
+  { value: 'PENDING_ADMIN_APPROVAL', label: 'Pending Admin Approval' },
+  { value: 'PENDING_SECTOR_VERIFICATION', label: 'Pending Sector Verification' },
+  { value: 'UNDER_SECTOR_REVIEW', label: 'Under Sector Review' },
+  { value: 'CHANGES_REQUESTED_FROM_USER', label: 'Changes Requested from User' },
+  { value: 'CHANGES_REQUESTED_BY_ADMIN', label: 'Changes Requested by Admin' },
   { value: 'SUBMITTED', label: 'Submitted' },
   { value: 'UNDER_REVIEW', label: 'Under Review' },
   { value: 'CHANGES_REQUESTED', label: 'Changes Requested' },
   { value: 'APPROVED', label: 'Approved' },
   { value: 'REJECTED', label: 'Rejected' },
+  { value: 'REJECTED_BY_SECTOR_ADMIN', label: 'Rejected by Sector Administrator' },
+  { value: 'REJECTED_BY_ADMIN', label: 'Rejected by Admin' },
+  { value: 'PUBLISHED', label: 'Published' },
   { value: 'DRAFT', label: 'Draft' },
 ];
 

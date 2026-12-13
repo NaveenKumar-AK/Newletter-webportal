@@ -119,6 +119,8 @@ describe('Module 11: Final Submission Validation Summary, Verification & Workflo
     const user = userEvent.setup();
     const validDraft = {
       _id: 'sub111',
+      title: 'CSE Annual Newsletter 2026',
+      description: 'Department highlights for the 2026 annual newsletter.',
       departmentUnit: 'Department of CSE',
       designatedCategory: 'Dean Academics',
       inChargeName: 'Dr. Kavitha',

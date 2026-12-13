@@ -7,6 +7,7 @@ import { AppLayout } from './layouts/AppLayout.jsx';
 import { ToastProvider } from './components/ui/ToastProvider.jsx';
 import { LandingPage } from './pages/LandingPage.jsx';
 import { AdminLoginPage } from './pages/auth/AdminLoginPage.jsx';
+import { SectorAdminLoginPage } from './pages/auth/SectorAdminLoginPage.jsx';
 import { UserLoginPage } from './pages/auth/UserLoginPage.jsx';
 import { UserRegisterPage } from './pages/auth/UserRegisterPage.jsx';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage.jsx';
@@ -22,6 +23,8 @@ import { AdminDepartmentsPage } from './pages/admin/AdminDepartmentsPage.jsx';
 import { AdminSubmissionsPage } from './pages/admin/AdminSubmissionsPage.jsx';
 import { AdminSubmissionDetailPage } from './pages/admin/AdminSubmissionDetailPage.jsx';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage.jsx';
+import { SectorAdminDashboardPage } from './pages/sector/SectorAdminDashboardPage.jsx';
+import { SectorSubmissionDetailPage } from './pages/sector/SectorSubmissionDetailPage.jsx';
 import { HomePage } from './pages/HomePage.jsx';
 import { GuidelinesPage } from './pages/GuidelinesPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
@@ -36,6 +39,7 @@ export function AppRoutes() {
 
         <Route element={<PublicOnlyRoute />}>
           <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/sector/login" element={<SectorAdminLoginPage />} />
           <Route path="/user/login" element={<UserLoginPage />} />
           <Route path="/user/register" element={<UserRegisterPage />} />
         </Route>
@@ -75,6 +79,16 @@ export function AppRoutes() {
             }
           />
           <Route
+            path="/admin/submissions/pending-admin"
+            element={
+              <AdminSubmissionsPage
+                presetStatus="PENDING_ADMIN_APPROVAL"
+                title="Pending Admin Approval"
+                subtitle="Submissions verified by their sector administrator and awaiting final editorial decision."
+              />
+            }
+          />
+          <Route
             path="/admin/submissions/approved"
             element={
               <AdminSubmissionsPage
@@ -106,6 +120,11 @@ export function AppRoutes() {
           />
           <Route path="/admin/submissions/:id" element={<AdminSubmissionDetailPage />} />
           <Route path="/admin/reports" element={<AdminReportsPage />} />
+        </Route>
+
+        <Route element={<ProtectedRoute allowedRoles={['SECTOR_ADMIN']} />}>
+          <Route path="/sector/dashboard" element={<SectorAdminDashboardPage />} />
+          <Route path="/sector/submissions/:id" element={<SectorSubmissionDetailPage />} />
         </Route>
 
         <Route path="/status" element={<HomePage />} />

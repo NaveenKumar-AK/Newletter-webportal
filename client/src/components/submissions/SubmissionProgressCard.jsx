@@ -7,26 +7,35 @@ import { AlertBanner } from '../common/AlertBanner.jsx';
 
 const PROGRESS_STAGES = [
   'Draft',
-  'Submitted',
-  'Under Review',
-  'Changes Requested',
+  'Sector Verification',
+  'Sector Review',
+  'Admin Approval',
   'Approved',
+  'Published',
 ];
 
 const STATUS_TO_STEP_INDEX = {
   DRAFT: 0,
+  PENDING_SECTOR_VERIFICATION: 1,
+  CHANGES_REQUESTED_FROM_USER: 1,
+  UNDER_SECTOR_REVIEW: 2,
+  CHANGES_REQUESTED_BY_ADMIN: 2,
+  PENDING_ADMIN_APPROVAL: 3,
+  APPROVED: 4,
+  PUBLISHED: 5,
   SUBMITTED: 1,
   UNDER_REVIEW: 2,
   CHANGES_REQUESTED: 3,
-  APPROVED: 4,
 };
 
 export function SubmissionProgressCard({ submission }) {
-  const isRejected = submission.submissionStatus === 'REJECTED';
+  const isRejected = ['REJECTED', 'REJECTED_BY_ADMIN', 'REJECTED_BY_SECTOR_ADMIN'].includes(
+    submission.submissionStatus,
+  );
   const currentStep = STATUS_TO_STEP_INDEX[submission.submissionStatus] ?? 0;
   const isEditable =
     submission.submissionStatus === 'DRAFT' ||
-    submission.submissionStatus === 'CHANGES_REQUESTED';
+    ['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(submission.submissionStatus);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

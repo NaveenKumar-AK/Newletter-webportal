@@ -6,6 +6,11 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'APPROVED',
   'REJECTED',
   'CHANGES_REQUESTED',
+  'SECTOR_SUBMISSION_RECEIVED',
+  'ADMIN_SUBMISSION_RECEIVED',
+  'SECTOR_CHANGES_REQUESTED',
+  'ADMIN_CHANGES_REQUESTED',
+  'SECTOR_VERIFIED',
 ]);
 
 const notificationSchema = new mongoose.Schema(

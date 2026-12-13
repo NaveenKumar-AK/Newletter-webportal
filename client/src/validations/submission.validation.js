@@ -20,6 +20,8 @@ const validDateStringSchema = z
   }, 'Please enter a valid date between 2020 and 2030');
 
 export const unitDetailsSchema = z.object({
+  title: z.string().trim().max(200).optional().default(''),
+  description: z.string().trim().max(2000).optional().default(''),
   departmentUnit: z
     .string()
     .trim()

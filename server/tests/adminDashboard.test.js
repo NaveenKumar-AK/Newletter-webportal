@@ -153,7 +153,7 @@ describe('Module 12: Admin Dashboard, Department Management, Submission Filters 
 
     const statsRes = await adminAgent.get('/api/admin/stats');
     expect(statsRes.status).toBe(200);
-    expect(statsRes.body.data.stats).toEqual({
+    expect(statsRes.body.data.stats).toMatchObject({
       totalUsers: 2,
       totalSubmissions: 5,
       pendingSubmissions: 2, // SUBMITTED + UNDER_REVIEW
@@ -161,7 +161,11 @@ describe('Module 12: Admin Dashboard, Department Management, Submission Filters 
       rejectedSubmissions: 1,
       changesRequestedSubmissions: 0,
       draftSubmissions: 1,
+      pendingSectorVerification: 0,
+      pendingAdminApprovals: 0,
     });
+    expect(statsRes.body.data.stats.bySector).toHaveLength(18);
+    expect(statsRes.body.data.stats.recentSubmissions).toHaveLength(5);
   });
 
   it('supports department search, filtering, pagination, submission counts, and status management', async () => {

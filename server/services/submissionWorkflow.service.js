@@ -42,6 +42,7 @@ export function assertValidStatusTransition(currentStatus, targetStatus, actorRo
 export function isEditableStatus(status) {
   return (
     status === SUBMISSION_STATUSES.DRAFT ||
-    status === SUBMISSION_STATUSES.CHANGES_REQUESTED
+    status === SUBMISSION_STATUSES.CHANGES_REQUESTED ||
+    status === SUBMISSION_STATUSES.CHANGES_REQUESTED_FROM_USER
   );
 }

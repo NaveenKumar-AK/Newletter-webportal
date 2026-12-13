@@ -13,9 +13,22 @@ const reviewLogSchema = new mongoose.Schema(
     adminId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: [true, 'Admin ID is required'],
+      default: null,
       immutable: true,
       index: true,
+    },
+    actorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      immutable: true,
+      index: true,
+    },
+    actorRole: {
+      type: String,
+      enum: ['USER', 'SECTOR_ADMIN', 'ADMIN'],
+      default: 'ADMIN',
+      immutable: true,
     },
     previousStatus: {
       type: String,
@@ -39,7 +52,11 @@ const reviewLogSchema = new mongoose.Schema(
         validator(value) {
           if (
             this.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED ||
-            this.newStatus === SUBMISSION_STATUSES.REJECTED
+            this.newStatus === SUBMISSION_STATUSES.REJECTED ||
+            this.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_FROM_USER ||
+            this.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN ||
+            this.newStatus === SUBMISSION_STATUSES.REJECTED_BY_ADMIN ||
+            this.newStatus === SUBMISSION_STATUSES.REJECTED_BY_SECTOR_ADMIN
           ) {
             return typeof value === 'string' && value.trim().length > 0;
           }

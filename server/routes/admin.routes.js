@@ -3,6 +3,7 @@ import {
   getDashboardStats,
   getReviewLogs,
   getSubmissionById,
+  getSubmissionHistory,
   getUsers,
   listSubmissions,
   reviewSubmissionDecision,
@@ -28,6 +29,11 @@ router.patch(
   reviewSubmissionDecision,
 );
 router.get('/submissions/:id/logs', validateRequest({ params: idParamSchema('id') }), getReviewLogs);
+router.get(
+  '/submissions/:id/versions',
+  validateRequest({ params: idParamSchema('id') }),
+  getSubmissionHistory,
+);
 
 router.get('/users', getUsers);
 router.patch(

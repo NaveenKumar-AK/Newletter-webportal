@@ -105,6 +105,8 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
 
   const defaultFormValues = useMemo(
     () => ({
+      title: '',
+      description: '',
       departmentUnit: user?.departmentUnitName || '',
       inChargeName: user?.inChargeName || '',
       designation: user?.designation || '',
@@ -141,6 +143,8 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
           const sub = response?.data?.submission;
           if (active && sub) {
             const restored = {
+              title: sub.title || '',
+              description: sub.description || sub.yearAtAGlance || '',
               departmentUnit: sub.departmentUnit || user?.departmentUnitName || '',
               inChargeName: sub.inChargeName || user?.inChargeName || '',
               designation: sub.designation || user?.designation || '',
@@ -162,7 +166,7 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
             setChartEntries(sub.chartEntries || []);
             setAdminRemarks(sub.adminRemarks || '');
             setVerificationConfirmed(
-              sub.submissionStatus === 'CHANGES_REQUESTED'
+              ['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(sub.submissionStatus)
                 ? false
                 : Boolean(sub.verificationConfirmed),
             );
@@ -207,6 +211,8 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
     wordCount >= YEAR_AT_A_GLANCE_MIN_WORDS && wordCount <= YEAR_AT_A_GLANCE_MAX_WORDS;
 
   const isSection1Complete =
+    Boolean(watchedValues.title?.trim().length >= 2) &&
+    Boolean(watchedValues.description?.trim().length >= 2) &&
     Boolean(watchedValues.departmentUnit?.trim().length >= 2) &&
     Boolean(watchedValues.inChargeName?.trim().length >= 2) &&
     Boolean(watchedValues.designation?.trim().length >= 2) &&
@@ -217,6 +223,8 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
     async ({ validateUnitDetails = false, showToast = false } = {}) => {
       const values = getValues();
       const payload = {
+        title: values.title?.trim() || '',
+        description: values.description?.trim() || '',
         departmentUnit: values.departmentUnit?.trim() || user?.departmentUnitName || '',
         inChargeName: values.inChargeName?.trim() || user?.inChargeName || '',
         designation: values.designation?.trim() || user?.designation || '',
@@ -277,7 +285,8 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
     if (
       loadingInitial ||
       currentStep !== 0 ||
-      (submissionStatus !== 'DRAFT' && submissionStatus !== 'CHANGES_REQUESTED')
+      (submissionStatus !== 'DRAFT' &&
+        !['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(submissionStatus))
     ) {
       return undefined;
     }
@@ -383,7 +392,8 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
   }
 
   const isEditableStatus =
-    submissionStatus === 'DRAFT' || submissionStatus === 'CHANGES_REQUESTED';
+    submissionStatus === 'DRAFT' ||
+    ['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(submissionStatus);
   const isReadOnlyLocked = Boolean(submissionId) && !isEditableStatus;
 
   const handleConfirmFinalSubmit = async () => {
@@ -428,13 +438,15 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
       const submittedSub = res?.data?.submission || {
         _id: activeSubmissionId,
         departmentUnit: watchedValues.departmentUnit,
-        submissionStatus: 'SUBMITTED',
+        submissionStatus: 'PENDING_SECTOR_VERIFICATION',
         submittedAt: new Date().toISOString(),
       };
 
       localStorage.removeItem(localDraftKey);
       setConfirmSubmitOpen(false);
-      setSubmissionStatus(submittedSub.submissionStatus || 'SUBMITTED');
+      setSubmissionStatus(
+        submittedSub.submissionStatus || 'PENDING_SECTOR_VERIFICATION',
+      );
       setSubmittedResult(submittedSub);
       notify.success('Your Annual Newsletter 2026 submission has been successfully submitted.');
     } catch (err) {
@@ -567,7 +579,7 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
         </div>
       </Card>
 
-      {submissionStatus === 'CHANGES_REQUESTED' && (
+      {['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(submissionStatus) && (
         <AlertBanner variant="warning" title="Changes Requested by Administrator">
           <div className="space-y-1">
             <div className="flex items-start gap-2">
@@ -591,9 +603,22 @@ export function SubmissionWizard({ submissionId: initialSubmissionId = null, aut
       {currentStep === 0 && (
         <Card
           title="Section 1: Unit Details"
-          subtitle="Provide your department/unit particulars and a concise 50–70 word Year at a Glance summary."
+          subtitle="Provide a title, description, department particulars, and a concise 50–70 word Year at a Glance summary."
         >
           <form onSubmit={(e) => e.preventDefault()} noValidate className="space-y-5">
+            <FormInput
+              label="Newsletter Title"
+              required
+              error={errors.title?.message}
+              {...register('title')}
+            />
+            <FormTextarea
+              label="Description"
+              required
+              rows={3}
+              error={errors.description?.message}
+              {...register('description')}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <FormInput
                 label="Department / Unit Name"

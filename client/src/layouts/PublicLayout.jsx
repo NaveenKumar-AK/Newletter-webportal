@@ -8,6 +8,7 @@ import {
   LogIn,
   Menu,
   ShieldCheck,
+  ClipboardCheck,
   UserPlus,
 } from 'lucide-react';
 import { MobileNav } from '../components/navigation/MobileNav.jsx';
@@ -20,6 +21,7 @@ const PUBLIC_NAV_ITEMS = [
   { to: '/user/login', label: 'User Sign In', icon: LogIn, end: false },
   { to: '/user/register', label: 'User Register', icon: UserPlus, end: false },
   { to: '/admin/login', label: 'Admin Sign In', icon: ShieldCheck, end: false },
+  { to: '/sector/login', label: 'Sector Administrator Portal', icon: ClipboardCheck, end: false },
 ];
 
 export function PublicLayout() {

@@ -200,6 +200,7 @@ export function AdminDashboardPage() {
           <StatisticCard
             title="Pending Submissions"
             value={stats?.pendingSubmissions ?? 0}
+            subtitle={`Awaiting Admin approval: ${stats?.pendingAdminApprovals ?? 0}`}
             icon={Clock}
             accent="gold"
           />
@@ -226,9 +227,9 @@ export function AdminDashboardPage() {
           <SecondaryButton
             variant="outline"
             leftIcon={Clock}
-            onClick={() => navigate('/admin/submissions/pending')}
+            onClick={() => navigate('/admin/submissions/pending-admin')}
           >
-            Pending Review ({stats?.pendingSubmissions ?? 0})
+            Pending Admin Approval ({stats?.pendingAdminApprovals ?? 0})
           </SecondaryButton>
           <SecondaryButton
             variant="outline"
@@ -251,6 +252,18 @@ export function AdminDashboardPage() {
           >
             Reports & Analytics
           </SecondaryButton>
+        </div>
+      </Card>
+
+      <Card title="Sector-wise Newsletter Statistics" subtitle="Live submission counts by designated sector.">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {(stats?.bySector || []).map((sector) => (
+            <div key={sector._id || 'unassigned'} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm">
+              <span className="text-slate-700">{sector._id || 'Unassigned'}</span>
+              <StatusBadge variant="info">{sector.count}</StatusBadge>
+            </div>
+          ))}
+          {!stats?.bySector?.length && <p className="text-sm text-slate-500">No submissions yet.</p>}
         </div>
       </Card>
 

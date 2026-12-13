@@ -32,7 +32,7 @@ router.use(authenticate);
 // Stream original photograph stored in MongoDB GridFS (accessible to owning USER and ADMIN)
 router.get(
   '/file/:fileId',
-  authorize(ROLES.USER, ROLES.ADMIN),
+  authorize(ROLES.USER, ROLES.SECTOR_ADMIN, ROLES.ADMIN),
   validateRequest({ params: fileParamSchema }),
   streamPhotographFile,
 );

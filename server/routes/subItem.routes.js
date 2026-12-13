@@ -13,7 +13,8 @@ const itemParamsSchema = z.object({
 });
 
 /**
- * Creates authenticated USER routes for managing embedded submission items.
+ * Creates authenticated submission-owner and assigned sector-reviewer routes
+ * for managing embedded submission items.
  */
 export function createSubItemRouter(
   fieldName,
@@ -24,7 +25,7 @@ export function createSubItemRouter(
   const router = Router();
   const controller = createSubItemController(fieldName, itemLabel);
 
-  router.use(authenticate, authorize(ROLES.USER));
+  router.use(authenticate, authorize(ROLES.USER, ROLES.SECTOR_ADMIN));
 
   router.post(
     '/:submissionId',

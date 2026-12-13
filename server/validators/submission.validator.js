@@ -199,6 +199,8 @@ export const supportingDataInputSchema = z.object({
 
 export const createSubmissionSchema = z
   .object({
+    title: z.string().trim().max(200).optional().default(''),
+    description: z.string().trim().max(2000).optional().default(''),
     departmentUnit: z.string().trim().min(2).max(150).optional(),
     inChargeName: z.string().trim().min(2).max(120).optional(),
     designation: z.string().trim().min(2).max(120).optional(),
@@ -227,6 +229,8 @@ export const createSubmissionSchema = z
 
 export const updateSubmissionSchema = z
   .object({
+    title: z.string().trim().max(200).optional(),
+    description: z.string().trim().max(2000).optional(),
     departmentUnit: z.string().trim().min(2).max(150).optional(),
     inChargeName: z.string().trim().min(2).max(120).optional(),
     designation: z.string().trim().min(2).max(120).optional(),
@@ -238,7 +242,7 @@ export const updateSubmissionSchema = z
   .strict()
   .refine(
     (data) =>
-      ['departmentUnit', 'inChargeName', 'designation', 'designatedCategory', 'reportingYear', 'yearAtAGlance'].some(
+      ['title', 'description', 'departmentUnit', 'inChargeName', 'designation', 'designatedCategory', 'reportingYear', 'yearAtAGlance'].some(
         (key) => data[key] !== undefined,
       ),
     {
@@ -299,9 +303,13 @@ export const submitFinalSubmissionSchema = z
 export const reviewSubmissionSchema = z
   .object({
     newStatus: z.enum([
+      SUBMISSION_STATUSES.APPROVED,
+      SUBMISSION_STATUSES.REJECTED_BY_ADMIN,
+      SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN,
+      SUBMISSION_STATUSES.PUBLISHED,
+      // Legacy decisions remain valid for older submissions.
       SUBMISSION_STATUSES.UNDER_REVIEW,
       SUBMISSION_STATUSES.CHANGES_REQUESTED,
-      SUBMISSION_STATUSES.APPROVED,
       SUBMISSION_STATUSES.REJECTED,
     ]),
     remarks: z.string().trim().max(2000).optional().default(''),
@@ -311,7 +319,11 @@ export const reviewSubmissionSchema = z
     (data) => {
       if (
         data.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED ||
-        data.newStatus === SUBMISSION_STATUSES.REJECTED
+        data.newStatus === SUBMISSION_STATUSES.REJECTED ||
+        data.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN ||
+        data.newStatus === SUBMISSION_STATUSES.REJECTED_BY_ADMIN ||
+        data.newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN ||
+        data.newStatus === SUBMISSION_STATUSES.REJECTED_BY_ADMIN
       ) {
         return data.remarks.trim().length > 0;
       }

@@ -36,6 +36,7 @@ import {
   fetchAdminAuthorizedDownload,
   fetchAdminSubmissionById,
   fetchAdminSubmissionLogs,
+  fetchAdminSubmissionVersions,
   submitAdminReviewDecision,
 } from '../../services/admin.service.js';
 import {
@@ -67,6 +68,8 @@ export function AdminSubmissionDetailPage() {
   const [submission, setSubmission] = useState(null);
   const [validationSummary, setValidationSummary] = useState(null);
   const [logs, setLogs] = useState([]);
+  const [versions, setVersions] = useState([]);
+  const [versionsError, setVersionsError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [downloadingKey, setDownloadingKey] = useState('');
@@ -86,6 +89,14 @@ export function AdminSubmissionDetailPage() {
       setSubmission(subRes?.data?.submission || null);
       setValidationSummary(subRes?.data?.validationSummary || null);
       setLogs(logsRes?.data?.logs || []);
+      setVersionsError('');
+      try {
+        const versionsRes = await fetchAdminSubmissionVersions(id);
+        setVersions(versionsRes?.data?.versions || []);
+      } catch (versionError) {
+        setVersions([]);
+        setVersionsError(versionError.normalizedMessage || 'Content version history is temporarily unavailable.');
+      }
     } catch (err) {
       setError(err.normalizedMessage || 'Unable to load submission details.');
     } finally {
@@ -151,7 +162,7 @@ export function AdminSubmissionDetailPage() {
       setRemarksModal((prev) => ({
         ...prev,
         error:
-          prev.targetStatus === 'REJECTED'
+          ['REJECTED', 'REJECTED_BY_ADMIN'].includes(prev.targetStatus)
             ? 'Please provide rejection remarks before rejecting this submission.'
             : 'Please provide correction remarks describing the required updates.',
       }));
@@ -188,11 +199,17 @@ export function AdminSubmissionDetailPage() {
 
   const yearWords = countWords(submission.yearAtAGlance || '');
   const isReviewable =
+    submission.submissionStatus === 'PENDING_ADMIN_APPROVAL' ||
     submission.submissionStatus === 'SUBMITTED' ||
     submission.submissionStatus === 'UNDER_REVIEW';
+  const isNewWorkflow = submission.submissionStatus === 'PENDING_ADMIN_APPROVAL';
+  const rejectionStatus = isNewWorkflow ? 'REJECTED_BY_ADMIN' : 'REJECTED';
+  const changesStatus = isNewWorkflow ? 'CHANGES_REQUESTED_BY_ADMIN' : 'CHANGES_REQUESTED';
 
   const fallbackEval = evaluateSubmissionSections({
     unitValues: {
+      title: submission.title,
+      description: submission.description,
       departmentUnit: submission.departmentUnit,
       inChargeName: submission.inChargeName,
       designation: submission.designation,
@@ -288,7 +305,7 @@ export function AdminSubmissionDetailPage() {
       {/* Editorial Review Decisions */}
       <Card
         title="Editorial Review Actions"
-        subtitle="Approve finalized content, request revisions from the department, or reject."
+        subtitle="Approve verified content, request changes from the sector administrator, or reject."
       >
         {isReviewable ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -319,7 +336,7 @@ export function AdminSubmissionDetailPage() {
                 disabled={submittingDecision}
                 onClick={() =>
                   setRemarksModal({
-                    targetStatus: 'REJECTED',
+                    targetStatus: rejectionStatus,
                     title: 'Reject Submission',
                     remarks: '',
                     error: '',
@@ -337,7 +354,7 @@ export function AdminSubmissionDetailPage() {
                 disabled={submittingDecision}
                 onClick={() =>
                   setRemarksModal({
-                    targetStatus: 'CHANGES_REQUESTED',
+                    targetStatus: changesStatus,
                     title: 'Request Corrections',
                     remarks: '',
                     error: '',
@@ -363,7 +380,7 @@ export function AdminSubmissionDetailPage() {
             variant={
               submission.submissionStatus === 'APPROVED'
                 ? 'success'
-                : submission.submissionStatus === 'REJECTED'
+                : ['REJECTED', 'REJECTED_BY_ADMIN', 'REJECTED_BY_SECTOR_ADMIN'].includes(submission.submissionStatus)
                   ? 'error'
                   : 'warning'
             }
@@ -371,8 +388,18 @@ export function AdminSubmissionDetailPage() {
           >
             {submission.submissionStatus === 'APPROVED' &&
               'This submission has been approved and finalized for the 2026 Annual Newsletter.'}
-            {submission.submissionStatus === 'REJECTED' &&
+            {['REJECTED', 'REJECTED_BY_ADMIN', 'REJECTED_BY_SECTOR_ADMIN'].includes(submission.submissionStatus) &&
               'This submission was rejected. All submitted files and audit logs remain preserved.'}
+            {submission.submissionStatus === 'PUBLISHED' &&
+              'This submission has been approved and published.'}
+            {submission.submissionStatus === 'PENDING_SECTOR_VERIFICATION' &&
+              'This submission is awaiting verification by its assigned sector administrator.'}
+            {submission.submissionStatus === 'UNDER_SECTOR_REVIEW' &&
+              'The sector administrator is reviewing this submission.'}
+            {submission.submissionStatus === 'PENDING_ADMIN_APPROVAL' &&
+              'The sector administrator verified this submission. Review it for final approval.'}
+            {submission.submissionStatus === 'CHANGES_REQUESTED_BY_ADMIN' &&
+              'The sector administrator has been asked to make further changes.'}
             {submission.submissionStatus === 'CHANGES_REQUESTED' &&
               'Corrections have been requested. The department owner can now edit and resubmit this entry.'}
             {submission.submissionStatus === 'DRAFT' &&
@@ -393,6 +420,14 @@ export function AdminSubmissionDetailPage() {
               Department / Unit Name
             </dt>
             <dd className="mt-1 font-semibold text-tce-primary">{submission.departmentUnit}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Newsletter Title</dt>
+            <dd className="mt-1 font-semibold text-tce-primary">{submission.title || submission.departmentUnit}</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Description</dt>
+            <dd className="mt-1 whitespace-pre-wrap text-tce-text">{submission.description || '—'}</dd>
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -925,6 +960,36 @@ export function AdminSubmissionDetailPage() {
         </div>
       </Card>
 
+      <Card
+        title="Original Submission & Revisions"
+        subtitle="Immutable snapshots show the submitter's original content and each sector administrator edit."
+      >
+        {versions.length ? (
+          <ol className="space-y-3">
+            {versions.map((version) => (
+              <li key={version._id} className="rounded-lg border border-slate-200 p-3">
+                <p className="text-sm font-semibold text-tce-primary">
+                  {version.changeType.replace(/_/g, ' ')} · {version.actorRole} · {formatDisplayDateTime(version.createdAt)}
+                  {version.actorId?.inChargeName ? ` · ${version.actorId.inChargeName}` : ''}
+                </p>
+                <p className="mt-1 text-sm font-medium">{version.snapshot?.title || version.snapshot?.departmentUnit || submission.departmentUnit}</p>
+                {version.snapshot?.description && <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{version.snapshot.description}</p>}
+                {version.snapshot?.yearAtAGlance && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{version.snapshot.yearAtAGlance}</p>}
+                {version.previousSnapshot && (
+                  <details className="mt-2 text-sm">
+                    <summary className="cursor-pointer font-medium text-tce-secondary">Compare with previous content</summary>
+                    <p className="mt-2 text-slate-600">Previous title: {version.previousSnapshot.title || version.previousSnapshot.departmentUnit}</p>
+                    <p className="whitespace-pre-wrap text-slate-600">Previous description: {version.previousSnapshot.description || '—'}</p>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-sm text-slate-500">{versionsError || 'No content snapshots are available for this submission.'}</p>
+        )}
+      </Card>
+
       {/* Editorial Review History */}
       <Card
         title="Editorial Review Audit History"
@@ -949,10 +1014,13 @@ export function AdminSubmissionDetailPage() {
                   </span>
                 </div>
                 {entry.remarks && <p className="mt-2 text-sm text-tce-text">{entry.remarks}</p>}
-                {entry.adminId?.inChargeName && (
+                {(entry.actorId?.inChargeName || entry.adminId?.inChargeName) && (
                   <p className="mt-1 text-xs text-slate-500">
-                    Reviewed by {entry.adminId.inChargeName}
-                    {entry.adminId.designation ? ` (${entry.adminId.designation})` : ''}
+                    Reviewed by {entry.actorId?.inChargeName || entry.adminId?.inChargeName}
+                    {(entry.actorId?.designation || entry.adminId?.designation)
+                      ? ` (${entry.actorId?.designation || entry.adminId?.designation})`
+                      : ''}
+                    {entry.actorRole ? ` · ${entry.actorRole}` : ''}
                   </p>
                 )}
               </li>
@@ -962,6 +1030,19 @@ export function AdminSubmissionDetailPage() {
           <p className="text-sm text-slate-500">No editorial review decisions recorded yet.</p>
         )}
       </Card>
+
+      {submission.submissionStatus === 'APPROVED' && (
+        <Card title="Publication">
+          <PrimaryButton
+            type="button"
+            leftIcon={CheckCircle2}
+            disabled={submittingDecision}
+            onClick={() => executeReviewDecision({ newStatus: 'PUBLISHED', remarks: '' })}
+          >
+            Publish Approved Newsletter
+          </PrimaryButton>
+        </Card>
+      )}
 
       <ConfirmationDialog
         isOpen={approveConfirmOpen}
@@ -982,7 +1063,7 @@ export function AdminSubmissionDetailPage() {
         }}
         title={remarksModal?.title || 'Editorial Decision'}
         description={
-          remarksModal?.targetStatus === 'REJECTED'
+          ['REJECTED', 'REJECTED_BY_ADMIN'].includes(remarksModal?.targetStatus)
             ? 'Provide clear rejection reasons. Rejected submissions retain all uploaded files and review history.'
             : 'Specify required corrections. The department owner will regain edit access to revise and resubmit.'
         }
@@ -992,7 +1073,7 @@ export function AdminSubmissionDetailPage() {
           <form onSubmit={handleSubmitRemarksModal} noValidate className="space-y-4">
             <FormTextarea
               label={
-                remarksModal.targetStatus === 'REJECTED'
+                ['REJECTED', 'REJECTED_BY_ADMIN'].includes(remarksModal.targetStatus)
                   ? 'Rejection Remarks'
                   : 'Correction Remarks'
               }
@@ -1001,7 +1082,7 @@ export function AdminSubmissionDetailPage() {
               value={remarksModal.remarks}
               error={remarksModal.error}
               placeholder={
-                remarksModal.targetStatus === 'REJECTED'
+                ['REJECTED', 'REJECTED_BY_ADMIN'].includes(remarksModal.targetStatus)
                   ? 'Explain why this submission is rejected...'
                   : 'Describe what needs to be corrected before resubmission...'
               }
@@ -1022,7 +1103,7 @@ export function AdminSubmissionDetailPage() {
                 Cancel
               </SecondaryButton>
               <PrimaryButton type="submit" isLoading={submittingDecision}>
-                {remarksModal.targetStatus === 'REJECTED'
+                {['REJECTED', 'REJECTED_BY_ADMIN'].includes(remarksModal.targetStatus)
                   ? 'Confirm Rejection'
                   : 'Send Correction Request'}
               </PrimaryButton>

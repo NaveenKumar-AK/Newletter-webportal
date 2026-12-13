@@ -3,6 +3,25 @@ import { User } from '../models/User.js';
 import { DESIGNATED_PERSONS } from '../constants/categories.js';
 import { ROLES, SUBMISSION_STATUSES } from '../constants/submissionStatus.js';
 
+const APPROVED_STATUSES = [SUBMISSION_STATUSES.APPROVED, SUBMISSION_STATUSES.PUBLISHED];
+const PENDING_STATUSES = [
+  SUBMISSION_STATUSES.SUBMITTED,
+  SUBMISSION_STATUSES.UNDER_REVIEW,
+  SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION,
+  SUBMISSION_STATUSES.UNDER_SECTOR_REVIEW,
+  SUBMISSION_STATUSES.PENDING_ADMIN_APPROVAL,
+];
+const REJECTED_STATUSES = [
+  SUBMISSION_STATUSES.REJECTED,
+  SUBMISSION_STATUSES.REJECTED_BY_SECTOR_ADMIN,
+  SUBMISSION_STATUSES.REJECTED_BY_ADMIN,
+];
+const CHANGES_REQUESTED_STATUSES = [
+  SUBMISSION_STATUSES.CHANGES_REQUESTED,
+  SUBMISSION_STATUSES.CHANGES_REQUESTED_FROM_USER,
+  SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN,
+];
+
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -34,11 +53,13 @@ function buildReportMatch({
   if (submissionStatus && submissionStatus !== 'ALL') {
     const normalized = String(submissionStatus).trim().toUpperCase();
     if (normalized === 'PENDING') {
-      andConditions.push({
-        submissionStatus: {
-          $in: [SUBMISSION_STATUSES.SUBMITTED, SUBMISSION_STATUSES.UNDER_REVIEW],
-        },
-      });
+      andConditions.push({ submissionStatus: { $in: PENDING_STATUSES } });
+    } else if (normalized === SUBMISSION_STATUSES.APPROVED) {
+      andConditions.push({ submissionStatus: { $in: APPROVED_STATUSES } });
+    } else if (normalized === SUBMISSION_STATUSES.REJECTED) {
+      andConditions.push({ submissionStatus: { $in: REJECTED_STATUSES } });
+    } else if (normalized === SUBMISSION_STATUSES.CHANGES_REQUESTED) {
+      andConditions.push({ submissionStatus: { $in: CHANGES_REQUESTED_STATUSES } });
     } else {
       andConditions.push({ submissionStatus: normalized });
     }
@@ -103,12 +124,13 @@ export async function getSummaryReport(filters = { reportingYear: 2026 }) {
     totalPhotographs: 0,
   };
 
-  const approvedSubmissions = byStatus[SUBMISSION_STATUSES.APPROVED] || 0;
-  const pendingSubmissions =
-    (byStatus[SUBMISSION_STATUSES.SUBMITTED] || 0) +
-    (byStatus[SUBMISSION_STATUSES.UNDER_REVIEW] || 0);
-  const rejectedSubmissions = byStatus[SUBMISSION_STATUSES.REJECTED] || 0;
-  const changesRequestedSubmissions = byStatus[SUBMISSION_STATUSES.CHANGES_REQUESTED] || 0;
+  const approvedSubmissions = APPROVED_STATUSES.reduce((sum, status) => sum + (byStatus[status] || 0), 0);
+  const pendingSubmissions = PENDING_STATUSES.reduce((sum, status) => sum + (byStatus[status] || 0), 0);
+  const rejectedSubmissions = REJECTED_STATUSES.reduce((sum, status) => sum + (byStatus[status] || 0), 0);
+  const changesRequestedSubmissions = CHANGES_REQUESTED_STATUSES.reduce(
+    (sum, status) => sum + (byStatus[status] || 0),
+    0,
+  );
   const draftSubmissions = byStatus[SUBMISSION_STATUSES.DRAFT] || 0;
   const completionPercentage =
     totals.totalSubmissions > 0
@@ -150,21 +172,47 @@ export async function getCategoryBreakdownReport(filters = { reportingYear: 2026
         _id: '$designatedCategory',
         total: { $sum: 1 },
         approved: {
-          $sum: { $cond: [{ $eq: ['$submissionStatus', SUBMISSION_STATUSES.APPROVED] }, 1, 0] },
+          $sum: { $cond: [{ $in: ['$submissionStatus', APPROVED_STATUSES] }, 1, 0] },
         },
         submitted: {
-          $sum: { $cond: [{ $eq: ['$submissionStatus', SUBMISSION_STATUSES.SUBMITTED] }, 1, 0] },
+          $sum: {
+            $cond: [
+              {
+                $in: [
+                  '$submissionStatus',
+                  [
+                    SUBMISSION_STATUSES.SUBMITTED,
+                    SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION,
+                    SUBMISSION_STATUSES.PENDING_ADMIN_APPROVAL,
+                  ],
+                ],
+              },
+              1,
+              0,
+            ],
+          },
         },
         underReview: {
-          $sum: { $cond: [{ $eq: ['$submissionStatus', SUBMISSION_STATUSES.UNDER_REVIEW] }, 1, 0] },
+          $sum: {
+            $cond: [
+              {
+                $in: [
+                  '$submissionStatus',
+                  [SUBMISSION_STATUSES.UNDER_REVIEW, SUBMISSION_STATUSES.UNDER_SECTOR_REVIEW],
+                ],
+              },
+              1,
+              0,
+            ],
+          },
         },
         changesRequested: {
           $sum: {
-            $cond: [{ $eq: ['$submissionStatus', SUBMISSION_STATUSES.CHANGES_REQUESTED] }, 1, 0],
+            $cond: [{ $in: ['$submissionStatus', CHANGES_REQUESTED_STATUSES] }, 1, 0],
           },
         },
         rejected: {
-          $sum: { $cond: [{ $eq: ['$submissionStatus', SUBMISSION_STATUSES.REJECTED] }, 1, 0] },
+          $sum: { $cond: [{ $in: ['$submissionStatus', REJECTED_STATUSES] }, 1, 0] },
         },
       },
     },
@@ -238,14 +286,11 @@ export async function getAnalyticsReport(filters = {}) {
     d.achievementsCount += sub.achievements?.length || 0;
     d.photographsCount += sub.photographs?.length || 0;
 
-    if (sub.submissionStatus === SUBMISSION_STATUSES.APPROVED) d.approved += 1;
-    else if (
-      sub.submissionStatus === SUBMISSION_STATUSES.SUBMITTED ||
-      sub.submissionStatus === SUBMISSION_STATUSES.UNDER_REVIEW
-    ) {
+    if (APPROVED_STATUSES.includes(sub.submissionStatus)) d.approved += 1;
+    else if (PENDING_STATUSES.includes(sub.submissionStatus)) {
       d.pending += 1;
-    } else if (sub.submissionStatus === SUBMISSION_STATUSES.REJECTED) d.rejected += 1;
-    else if (sub.submissionStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED) d.changesRequested += 1;
+    } else if (REJECTED_STATUSES.includes(sub.submissionStatus)) d.rejected += 1;
+    else if (CHANGES_REQUESTED_STATUSES.includes(sub.submissionStatus)) d.changesRequested += 1;
     else d.draft += 1;
 
     if (sub.submittedAt && (!d.lastSubmittedAt || sub.submittedAt > d.lastSubmittedAt)) {
@@ -269,7 +314,7 @@ export async function getAnalyticsReport(filters = {}) {
       }
       const tr = trendMap.get(isoMonth);
       tr.totalCount += 1;
-      if (sub.submissionStatus === SUBMISSION_STATUSES.APPROVED) {
+      if (APPROVED_STATUSES.includes(sub.submissionStatus)) {
         tr.approvedCount += 1;
       }
     }

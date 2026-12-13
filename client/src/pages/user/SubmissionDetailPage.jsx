@@ -81,7 +81,8 @@ export function SubmissionDetailPage() {
 
   const isEditable =
     submission.submissionStatus === 'DRAFT' ||
-    submission.submissionStatus === 'CHANGES_REQUESTED';
+    submission.submissionStatus === 'CHANGES_REQUESTED' ||
+    submission.submissionStatus === 'CHANGES_REQUESTED_FROM_USER';
 
   return (
     <div className="space-y-6">
@@ -107,10 +108,10 @@ export function SubmissionDetailPage() {
 
       <SubmissionProgressCard submission={submission} />
 
-      {submission.submissionStatus === 'CHANGES_REQUESTED' && (
+      {['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(submission.submissionStatus) && (
         <AlertBanner
           variant="warning"
-          title="Changes Requested by Administrator"
+          title={submission.submissionStatus === 'CHANGES_REQUESTED_FROM_USER' ? 'Changes Requested by Sector Administrator' : 'Changes Requested by Administrator'}
         >
           <div className="space-y-3" data-testid="changes-requested-remarks">
             <div className="flex items-start gap-2">
@@ -133,11 +134,11 @@ export function SubmissionDetailPage() {
         </AlertBanner>
       )}
 
-      {submission.submissionStatus !== 'CHANGES_REQUESTED' && submission.adminRemarks && (
+      {!['CHANGES_REQUESTED', 'CHANGES_REQUESTED_FROM_USER'].includes(submission.submissionStatus) && submission.adminRemarks && (
         <AlertBanner
-          variant={submission.submissionStatus === 'REJECTED' ? 'error' : 'info'}
+          variant={['REJECTED', 'REJECTED_BY_ADMIN', 'REJECTED_BY_SECTOR_ADMIN'].includes(submission.submissionStatus) ? 'error' : 'info'}
           title={
-            submission.submissionStatus === 'REJECTED'
+            ['REJECTED', 'REJECTED_BY_ADMIN', 'REJECTED_BY_SECTOR_ADMIN'].includes(submission.submissionStatus)
               ? 'Submission Rejected — Administrator Remarks'
               : 'Administrator Remarks'
           }
@@ -192,6 +193,8 @@ export function SubmissionDetailPage() {
       )}
 
       <Card title="Year at a Glance" subtitle="Departmental overview for the annual edition.">
+        <p className="mb-3 text-lg font-semibold text-tce-primary">{submission.title || submission.departmentUnit}</p>
+        <p className="mb-4 whitespace-pre-line text-sm text-slate-600">{submission.description || 'No description provided.'}</p>
         <p className="whitespace-pre-line text-sm leading-relaxed text-tce-text">
           {submission.yearAtAGlance || 'No Year at a Glance narrative saved yet.'}
         </p>

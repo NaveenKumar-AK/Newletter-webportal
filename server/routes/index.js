@@ -9,6 +9,7 @@ import photographsRoutes from './photographs.routes.js';
 import documentsRoutes from './documents.routes.js';
 import adminRoutes from './admin.routes.js';
 import reportsRoutes from './reports.routes.js';
+import sectorRoutes from './sector.routes.js';
 
 const router = Router();
 
@@ -22,5 +23,6 @@ router.use('/photographs', photographsRoutes);
 router.use('/documents', documentsRoutes);
 router.use('/admin', adminRoutes);
 router.use('/reports', reportsRoutes);
+router.use('/sector', sectorRoutes);
 
 export default router;

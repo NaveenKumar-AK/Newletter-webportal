@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
 import { ReviewLog } from '../models/ReviewLog.js';
+import { SubmissionVersion } from '../models/SubmissionVersion.js';
+import { DESIGNATED_PERSONS } from '../constants/categories.js';
 import { ACCOUNT_STATUSES, ROLES, SUBMISSION_STATUSES } from '../constants/submissionStatus.js';
 import { ApiError } from '../utils/ApiError.js';
 import { assertValidStatusTransition } from './submissionWorkflow.service.js';
@@ -35,22 +37,53 @@ export async function getAdminDashboardStats({ reportingYear } = {}) {
 
   const submitted = countsByStatus[SUBMISSION_STATUSES.SUBMITTED] || 0;
   const underReview = countsByStatus[SUBMISSION_STATUSES.UNDER_REVIEW] || 0;
-  const approved = countsByStatus[SUBMISSION_STATUSES.APPROVED] || 0;
-  const rejected = countsByStatus[SUBMISSION_STATUSES.REJECTED] || 0;
+  const pendingSector = countsByStatus[SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION] || 0;
+  const pendingAdmin = countsByStatus[SUBMISSION_STATUSES.PENDING_ADMIN_APPROVAL] || 0;
+  const approved =
+    (countsByStatus[SUBMISSION_STATUSES.APPROVED] || 0) +
+    (countsByStatus[SUBMISSION_STATUSES.PUBLISHED] || 0);
+  const rejected =
+    (countsByStatus[SUBMISSION_STATUSES.REJECTED] || 0) +
+    (countsByStatus[SUBMISSION_STATUSES.REJECTED_BY_ADMIN] || 0) +
+    (countsByStatus[SUBMISSION_STATUSES.REJECTED_BY_SECTOR_ADMIN] || 0);
   const changesRequested = countsByStatus[SUBMISSION_STATUSES.CHANGES_REQUESTED] || 0;
   const draft = countsByStatus[SUBMISSION_STATUSES.DRAFT] || 0;
 
   const totalSubmissions =
-    submitted + underReview + approved + rejected + changesRequested + draft;
+    Object.values(countsByStatus).reduce((sum, count) => sum + count, 0);
+
+  const [sectorRows, recentSubmissions] = await Promise.all([
+    Submission.aggregate([
+      ...(Object.keys(match).length ? [{ $match: match }] : []),
+      { $group: { _id: '$designatedCategory', count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]),
+    Submission.find(match)
+      .sort({ submittedAt: -1, updatedAt: -1 })
+      .limit(8)
+      .select('title departmentUnit designatedCategory submittedAt submissionStatus'),
+  ]);
+  const sectorCounts = new Map(sectorRows.map(({ _id, count }) => [_id, count]));
+  const bySector = DESIGNATED_PERSONS.map((category) => ({
+    _id: category,
+    count: sectorCounts.get(category) || 0,
+  }));
 
   return {
     totalUsers,
     totalSubmissions,
-    pendingSubmissions: submitted + underReview,
+    pendingSubmissions: submitted + underReview + pendingSector + pendingAdmin,
+    pendingSectorVerification: pendingSector,
+    pendingAdminApprovals: pendingAdmin,
     approvedSubmissions: approved,
     rejectedSubmissions: rejected,
-    changesRequestedSubmissions: changesRequested,
+    changesRequestedSubmissions:
+      changesRequested +
+      (countsByStatus[SUBMISSION_STATUSES.CHANGES_REQUESTED_FROM_USER] || 0) +
+      (countsByStatus[SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN] || 0),
     draftSubmissions: draft,
+    bySector,
+    recentSubmissions,
   };
 }
 
@@ -74,7 +107,11 @@ export async function listAllSubmissionsForAdmin({
     if (normalized === 'PENDING') {
       andConditions.push({
         submissionStatus: {
-          $in: [SUBMISSION_STATUSES.SUBMITTED, SUBMISSION_STATUSES.UNDER_REVIEW],
+          $in: [
+            SUBMISSION_STATUSES.PENDING_ADMIN_APPROVAL,
+            SUBMISSION_STATUSES.SUBMITTED,
+            SUBMISSION_STATUSES.UNDER_REVIEW,
+          ],
         },
       });
     } else if (normalized.includes(',')) {
@@ -191,7 +228,9 @@ export async function reviewSubmission({ submissionId, adminId, newStatus, remar
   const trimmedRemarks = String(remarks || '').trim();
   if (
     (newStatus === SUBMISSION_STATUSES.REJECTED ||
-      newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED) &&
+      newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED ||
+      newStatus === SUBMISSION_STATUSES.REJECTED_BY_ADMIN ||
+      newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN) &&
     !trimmedRemarks
   ) {
     throw new ApiError(400, 'Remarks are required when requesting corrections or rejecting a submission');
@@ -203,6 +242,8 @@ export async function reviewSubmission({ submissionId, adminId, newStatus, remar
   const logEntry = await ReviewLog.create({
     submissionId: submission._id,
     adminId,
+    actorId: adminId,
+    actorRole: adminAccount.role,
     previousStatus,
     newStatus,
     remarks: trimmedRemarks,
@@ -216,12 +257,37 @@ export async function reviewSubmission({ submissionId, adminId, newStatus, remar
 
   await submission.save();
   await logEntry.populate('adminId', 'inChargeName designation officialEmail');
+  await logEntry.populate('actorId', 'inChargeName designation officialEmail role');
 
-  await createSubmissionStatusNotification({
-    submission,
-    statusType: newStatus,
-    remarks: trimmedRemarks,
-  });
+  if (newStatus === SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN) {
+    await createSubmissionStatusNotification({
+      submission,
+      statusType: 'ADMIN_CHANGES_REQUESTED',
+      remarks: trimmedRemarks,
+      recipientId: submission.sectorAdminId,
+    });
+  } else if (newStatus === SUBMISSION_STATUSES.REJECTED_BY_ADMIN) {
+    await createSubmissionStatusNotification({
+      submission,
+      statusType: 'REJECTED',
+      remarks: trimmedRemarks,
+    });
+  } else if (
+    newStatus === SUBMISSION_STATUSES.APPROVED ||
+    newStatus === SUBMISSION_STATUSES.PUBLISHED
+  ) {
+    await createSubmissionStatusNotification({
+      submission,
+      statusType: 'APPROVED',
+      remarks: trimmedRemarks,
+    });
+  } else {
+    await createSubmissionStatusNotification({
+      submission,
+      statusType: newStatus,
+      remarks: trimmedRemarks,
+    });
+  }
 
   return { submission, reviewLog: logEntry };
 }
@@ -237,5 +303,14 @@ export async function getSubmissionReviewLogs(submissionId) {
 
   return ReviewLog.find({ submissionId })
     .populate('adminId', 'inChargeName designation officialEmail')
+    .populate('actorId', 'inChargeName designation officialEmail role')
     .sort({ timestamp: -1 });
+}
+
+export async function getSubmissionVersions(submissionId) {
+  const submission = await Submission.findById(submissionId).select('_id');
+  if (!submission) throw new ApiError(404, 'Submission not found');
+  return SubmissionVersion.find({ submissionId })
+    .populate('actorId', 'inChargeName designation officialEmail role')
+    .sort({ createdAt: -1 });
 }

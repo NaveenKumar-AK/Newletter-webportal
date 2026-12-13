@@ -40,7 +40,7 @@ router.use(authenticate);
 
 router.get(
   '/file/:fileId',
-  authorize(ROLES.USER, ROLES.ADMIN),
+  authorize(ROLES.USER, ROLES.SECTOR_ADMIN, ROLES.ADMIN),
   validateRequest({ params: fileParamSchema }),
   streamDocumentFile,
 );

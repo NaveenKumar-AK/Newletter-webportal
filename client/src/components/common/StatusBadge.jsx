@@ -11,6 +11,14 @@ const VARIANT_CLASSES = {
 
 const SUBMISSION_STATUS_MAP = {
   DRAFT: { variant: 'neutral', label: 'Draft' },
+  PENDING_SECTOR_VERIFICATION: { variant: 'info', label: 'Pending Sector Verification' },
+  UNDER_SECTOR_REVIEW: { variant: 'accent', label: 'Under Sector Review' },
+  CHANGES_REQUESTED_FROM_USER: { variant: 'warning', label: 'Changes Requested from User' },
+  REJECTED_BY_SECTOR_ADMIN: { variant: 'error', label: 'Rejected by Sector Administrator' },
+  PENDING_ADMIN_APPROVAL: { variant: 'info', label: 'Pending Admin Approval' },
+  CHANGES_REQUESTED_BY_ADMIN: { variant: 'warning', label: 'Changes Requested by Admin' },
+  REJECTED_BY_ADMIN: { variant: 'error', label: 'Rejected by Admin' },
+  PUBLISHED: { variant: 'success', label: 'Published' },
   SUBMITTED: { variant: 'info', label: 'Submitted' },
   UNDER_REVIEW: { variant: 'accent', label: 'Under Review' },
   CHANGES_REQUESTED: { variant: 'warning', label: 'Changes Requested' },

@@ -24,7 +24,12 @@ Production-ready MERN stack web application for **Thiagarajar College of Enginee
    ```bash
    ADMIN_EMAIL=editor@tce.edu ADMIN_PASSWORD=StrongAdminPassword#2026 ADMIN_NAME="Chief Editor" npm --prefix server run seed:admin
    ```
-5. Run development servers concurrently:
+5. Provision the 18 sector administrator accounts. Set `SECTOR_ADMIN_ACCOUNTS_JSON` in the server's secret environment to a JSON array containing one `designatedCategory`, `officialEmail`, and strong `password` per official category, then run:
+   ```bash
+   npm --prefix server run seed:sector-admins
+   ```
+   The seeder validates an exact one-to-one mapping for all 18 designated categories, hashes passwords, and never prints credentials. Keep this value in a secret manager or ignored `server/.env`; never commit it or put it in client configuration. Sector administrator profile details are read-only; password changes use the emailed, single-use reset link.
+6. Run development servers concurrently:
    ```bash
    npm run dev
    ```
@@ -66,6 +71,11 @@ Production-ready MERN stack web application for **Thiagarajar College of Enginee
    MONGO_URI="<atlas-uri>" ADMIN_EMAIL="editor@tce.edu" ADMIN_PASSWORD="<strong-password>" npm --prefix server run seed:admin
    ```
    Mongoose syncs schema indexes cleanly on server startup (`User`, `Submission`, `ReviewLog`, `Notification`, `PasswordResetToken`).
+5. Configure `SECTOR_ADMIN_ACCOUNTS_JSON` as a production secret containing one `designatedCategory`, `officialEmail`, and strong `password` for each of the 18 official categories, then provision the accounts:
+   ```bash
+   MONGO_URI="<atlas-uri>" npm --prefix server run seed:sector-admins
+   ```
+   Do not commit the account mapping or passwords. Configure SMTP for password reset links and workflow email notifications.
 
 ### 2. File Storage (MongoDB GridFS)
 
@@ -82,6 +92,7 @@ Production-ready MERN stack web application for **Thiagarajar College of Enginee
    - `JWT_SECRET=<64-char-cryptographic-secret>`
    - `CLIENT_URL=https://<your-vercel-domain>.vercel.app`
    - `COOKIE_SAME_SITE=none` (required when Vercel frontend & Render backend run on separate domains over HTTPS)
+   - `SECTOR_ADMIN_ACCOUNTS_JSON=<secret-json-array>` (required only when provisioning the 18 sector accounts; do not expose this to the frontend)
    - Optional SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) for password reset & review status emails
 3. Set Render Health Check Path to `/api/health`.
 

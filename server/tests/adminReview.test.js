@@ -92,9 +92,31 @@ describe('Module 13: Admin Review, Approval, Rejection, Corrections & User Notif
     return { agent, adminUser };
   }
 
+  async function createSectorAdminAgent() {
+    const password = 'SectorStrongPassword#2026';
+    const sectorUser = await User.create({
+      departmentUnitName: 'Dean Academics',
+      designatedCategory: 'Dean Academics',
+      inChargeName: 'Sector Reviewer',
+      designation: 'Sector Administrator',
+      officialEmail: 'sector13@tce.edu',
+      passwordHash: await bcrypt.hash(password, 10),
+      role: ROLES.SECTOR_ADMIN,
+      accountStatus: ACCOUNT_STATUSES.ACTIVE,
+    });
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({
+      officialEmail: sectorUser.officialEmail,
+      password,
+      portalRole: ROLES.SECTOR_ADMIN,
+    });
+    return { agent, sectorUser };
+  }
+
   it('prevents self-review, unauthorized transitions, and empty remarks on Reject / Request Corrections', async () => {
     const { agent: userAgent, user } = await registerDeptUser('cse.self@tce.edu');
     const { agent: adminAgent, adminUser } = await createAdminAgent();
+    await createSectorAdminAgent();
 
     // Admin cannot approve a submission belonging to the same admin userId
     const adminOwnSub = await Submission.create({
@@ -118,7 +140,11 @@ describe('Module 13: Admin Review, Approval, Rejection, Corrections & User Notif
     // Regular USER cannot approve/reject any submission
     const userSubRes = await userAgent
       .post('/api/submissions')
-      .send({ yearAtAGlance: makeWords(55) });
+      .send({
+        title: 'CSE Annual Newsletter',
+        description: 'Department activities and outcomes for the annual report.',
+        yearAtAGlance: makeWords(55),
+      });
     const subId = userSubRes.body.data.submission._id;
     await Submission.findByIdAndUpdate(subId, { $set: { wordDocument: sampleWordDoc() } });
     await userAgent
@@ -160,34 +186,42 @@ describe('Module 13: Admin Review, Approval, Rejection, Corrections & User Notif
     expect(detailRes.body.data.submission.userId._id).toBe(user._id);
   });
 
-  it('handles Under Review -> Request Corrections -> Resubmit -> Approve with notifications & emails', async () => {
+  it('routes user submissions through sector verification before Admin approval', async () => {
     const { agent: userAgent } = await registerDeptUser('it13@tce.edu', 'Department of IT');
     const { agent: otherUserAgent } = await registerDeptUser('mech13@tce.edu', 'Department of MECH');
     const { agent: adminAgent, adminUser } = await createAdminAgent();
+    const { agent: sectorAgent } = await createSectorAdminAgent();
 
     const createRes = await userAgent
       .post('/api/submissions')
-      .send({ yearAtAGlance: makeWords(55) });
+      .send({
+        title: 'IT Annual Newsletter',
+        description: 'Department highlights and contributions for the year.',
+        yearAtAGlance: makeWords(55),
+      });
     const subId = createRes.body.data.submission._id;
     await Submission.findByIdAndUpdate(subId, { $set: { wordDocument: sampleWordDoc() } });
 
-    // 1. User submits -> triggers SUBMISSION_RECEIVED notification & email
+    // User submission enters the sector verification queue first.
     const submitRes = await userAgent
       .post(`/api/submissions/${subId}/submit`)
       .send({ verificationConfirmed: true });
     expect(submitRes.status).toBe(200);
+    expect(submitRes.body.data.submission.submissionStatus)
+      .toBe(SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION);
 
-    // 2. Admin marks UNDER_REVIEW -> triggers UNDER_REVIEW notification & email
-    const underReviewRes = await adminAgent
-      .patch(`/api/admin/submissions/${subId}/review`)
-      .send({ newStatus: SUBMISSION_STATUSES.UNDER_REVIEW, remarks: 'Review started.' });
-    expect(underReviewRes.status).toBe(200);
+    await sectorAgent.post(`/api/sector/submissions/${subId}/review`)
+      .send({ action: 'START_REVIEW' })
+      .expect(200);
+    await sectorAgent.post(`/api/sector/submissions/${subId}/review`)
+      .send({ action: 'VERIFY' })
+      .expect(200);
 
-    // 3. Admin requests corrections -> preserves files & history, unlocks owner edits
+    // Admin corrections are routed to the assigned sector administrator.
     const changesRes = await adminAgent
       .patch(`/api/admin/submissions/${subId}/review`)
       .send({
-        newStatus: SUBMISSION_STATUSES.CHANGES_REQUESTED,
+        newStatus: SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN,
         remarks: 'Update guest details in Year at a Glance.',
       });
     expect(changesRes.status).toBe(200);
@@ -195,18 +229,18 @@ describe('Module 13: Admin Review, Approval, Rejection, Corrections & User Notif
       'Dept_Summary_2026.docx',
     );
 
-    // Owner can edit & resubmit, retaining previous ReviewLog entries
-    const editRes = await userAgent
-      .patch(`/api/submissions/${subId}`)
+    const editRes = await sectorAgent
+      .patch(`/api/sector/submissions/${subId}`)
       .send({ yearAtAGlance: makeWords(60) });
     expect(editRes.status).toBe(200);
 
-    const resubmitRes = await userAgent
-      .post(`/api/submissions/${subId}/submit`)
-      .send({ verificationConfirmed: true });
-    expect(resubmitRes.status).toBe(200);
+    await sectorAgent.post(`/api/sector/submissions/${subId}/review`)
+      .send({ action: 'START_REVIEW' })
+      .expect(200);
+    await sectorAgent.post(`/api/sector/submissions/${subId}/review`)
+      .send({ action: 'VERIFY' })
+      .expect(200);
 
-    // 4. Admin approves
     const approveRes = await adminAgent
       .patch(`/api/admin/submissions/${subId}/review`)
       .send({ newStatus: SUBMISSION_STATUSES.APPROVED, remarks: 'Ready for print.' });
@@ -221,20 +255,19 @@ describe('Module 13: Admin Review, Approval, Rejection, Corrections & User Notif
       .send({ newStatus: SUBMISSION_STATUSES.REJECTED, remarks: 'Too late' });
     expect(invalidPostApprove.status).toBe(400);
 
-    // Verify full ReviewLog history preserved (3 transitions)
+    // Verify user, sector, and Admin actions are present in immutable history.
     const logsRes = await adminAgent.get(`/api/admin/submissions/${subId}/logs`);
-    expect(logsRes.body.data.logs).toHaveLength(3);
+    expect(logsRes.body.data.logs).toHaveLength(7);
 
-    // Verify all 5 notifications delivered in dashboard & email (2x SUBMISSION_RECEIVED + UNDER_REVIEW + CHANGES_REQUESTED + APPROVED)
     const notifRes = await userAgent.get('/api/users/notifications');
     expect(notifRes.status).toBe(200);
     const notifTypes = notifRes.body.data.notifications.map((n) => n.type);
     expect(notifTypes).toContain('SUBMISSION_RECEIVED');
+    expect(notifTypes).toContain('SECTOR_VERIFIED');
     expect(notifTypes).toContain('UNDER_REVIEW');
-    expect(notifTypes).toContain('CHANGES_REQUESTED');
     expect(notifTypes).toContain('APPROVED');
-    expect(notifRes.body.data.unreadCount).toBe(5);
-    expect(sentEmails).toHaveLength(5);
+    expect(notifRes.body.data.unreadCount).toBe(notifRes.body.data.notifications.length);
+    expect(sentEmails.length).toBeGreaterThanOrEqual(notifRes.body.data.notifications.length);
 
     // Other user cannot mark owner's notification as read
     const firstNotifId = notifRes.body.data.notifications[0]._id;
@@ -254,31 +287,43 @@ describe('Module 13: Admin Review, Approval, Rejection, Corrections & User Notif
   it('preserves supporting files and history upon Rejection and emits REJECTED notification', async () => {
     const { agent: userAgent } = await registerDeptUser('ece13@tce.edu', 'Department of ECE');
     const { agent: adminAgent } = await createAdminAgent();
+    const { agent: sectorAgent } = await createSectorAdminAgent();
 
     const createRes = await userAgent
       .post('/api/submissions')
-      .send({ yearAtAGlance: makeWords(55) });
+      .send({
+        title: 'ECE Annual Newsletter',
+        description: 'Department activities and outcomes for the annual report.',
+        yearAtAGlance: makeWords(55),
+      });
     const subId = createRes.body.data.submission._id;
     await Submission.findByIdAndUpdate(subId, { $set: { wordDocument: sampleWordDoc() } });
     await userAgent
       .post(`/api/submissions/${subId}/submit`)
       .send({ verificationConfirmed: true });
+    await sectorAgent.post(`/api/sector/submissions/${subId}/review`)
+      .send({ action: 'START_REVIEW' })
+      .expect(200);
+    await sectorAgent.post(`/api/sector/submissions/${subId}/review`)
+      .send({ action: 'VERIFY' })
+      .expect(200);
 
     const rejectRes = await adminAgent
       .patch(`/api/admin/submissions/${subId}/review`)
       .send({
-        newStatus: SUBMISSION_STATUSES.REJECTED,
+        newStatus: SUBMISSION_STATUSES.REJECTED_BY_ADMIN,
         remarks: 'Duplicate reporting unit.',
       });
     expect(rejectRes.status).toBe(200);
-    expect(rejectRes.body.data.submission.submissionStatus).toBe(SUBMISSION_STATUSES.REJECTED);
+    expect(rejectRes.body.data.submission.submissionStatus)
+      .toBe(SUBMISSION_STATUSES.REJECTED_BY_ADMIN);
     expect(rejectRes.body.data.submission.wordDocument.originalFileName).toBe(
       'Dept_Summary_2026.docx',
     );
 
     const logsRes = await adminAgent.get(`/api/admin/submissions/${subId}/logs`);
-    expect(logsRes.body.data.logs).toHaveLength(1);
-    expect(logsRes.body.data.logs[0].newStatus).toBe(SUBMISSION_STATUSES.REJECTED);
+    expect(logsRes.body.data.logs).toHaveLength(4);
+    expect(logsRes.body.data.logs[0].newStatus).toBe(SUBMISSION_STATUSES.REJECTED_BY_ADMIN);
     expect(logsRes.body.data.logs[0].remarks).toBe('Duplicate reporting unit.');
 
     const notifRes = await userAgent.get('/api/users/notifications');

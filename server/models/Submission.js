@@ -168,6 +168,24 @@ const submissionSchema = new mongoose.Schema(
       required: [true, 'Submission owner userId is required'],
       index: true,
     },
+    sectorAdminId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
+    title: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [200, 'Newsletter title cannot exceed 200 characters'],
+    },
+    description: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [2000, 'Newsletter description cannot exceed 2000 characters'],
+    },
     departmentUnit: {
       type: String,
       required: [true, 'Department / Unit is required'],
@@ -314,6 +332,7 @@ const submissionSchema = new mongoose.Schema(
 submissionSchema.index({ userId: 1, createdAt: -1 });
 submissionSchema.index({ submissionStatus: 1, reportingYear: 1 });
 submissionSchema.index({ designatedCategory: 1, submissionStatus: 1 });
+submissionSchema.index({ sectorAdminId: 1, submissionStatus: 1, updatedAt: -1 });
 
 export const Submission = mongoose.model('Submission', submissionSchema);
 export default Submission;

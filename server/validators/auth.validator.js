@@ -33,7 +33,7 @@ export const loginSchema = z
     officialEmail: z.string().trim().email('Valid official email is required').toLowerCase(),
     password: z.string().min(1, 'Password is required'),
     rememberMe: z.boolean().optional().default(false),
-    portalRole: z.enum([ROLES.USER, ROLES.ADMIN]).optional(),
+    portalRole: z.enum([ROLES.USER, ROLES.SECTOR_ADMIN, ROLES.ADMIN]).optional(),
   })
   .strict();
 

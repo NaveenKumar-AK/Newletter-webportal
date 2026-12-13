@@ -10,6 +10,12 @@ function escapeRegex(value) {
  * Updates non-privileged profile fields for the authenticated user.
  */
 export async function updateUserProfile(userId, updates) {
+  const account = await User.findById(userId).select('role');
+  if (!account) throw new ApiError(404, 'User account not found');
+  if (account.role === 'SECTOR_ADMIN') {
+    throw new ApiError(403, 'Sector administrator account details cannot be changed');
+  }
+
   const allowedFields = ['departmentUnitName', 'designatedCategory', 'inChargeName', 'designation'];
   const sanitizedUpdates = {};
 

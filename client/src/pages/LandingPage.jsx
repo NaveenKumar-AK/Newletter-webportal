@@ -5,6 +5,7 @@ import {
   BookOpenCheck,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   LogIn,
   ShieldCheck,
   UserPlus,
@@ -77,7 +78,7 @@ export function LandingPage() {
           </p>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6 md:grid-cols-3">
           {/* Card 1: Admin Portal (Sign In only — never show Admin Registration) */}
           <article className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-tce-primary/30 hover:shadow-elevated sm:p-8">
             <div>
@@ -103,6 +104,32 @@ export function LandingPage() {
                 className="w-full"
               >
                 Admin Sign In
+              </PrimaryButton>
+            </div>
+          </article>
+
+          <article className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-tce-accent/50 hover:shadow-elevated sm:p-8">
+            <div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-800 shadow-sm">
+                  <ClipboardCheck className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <StatusBadge variant="accent">18 Designated Sectors</StatusBadge>
+              </div>
+              <h3 className="mt-5 text-xl font-bold text-tce-primary">Sector Administrator Portal</h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                Verify submissions assigned to your sector, edit content, and forward reviews to Admin.
+              </p>
+            </div>
+            <div className="mt-7 border-t border-slate-100 pt-5">
+              <PrimaryButton
+                type="button"
+                size="lg"
+                rightIcon={ArrowRight}
+                onClick={() => navigate('/sector/login')}
+                className="w-full"
+              >
+                Sector Administrator Sign In
               </PrimaryButton>
             </div>
           </article>

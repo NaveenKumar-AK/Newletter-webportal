@@ -40,7 +40,7 @@ export function AppLayout() {
         { to: '/admin/dashboard', label: 'Dashboard Overview', icon: LayoutDashboard, end: true },
         { to: '/admin/departments', label: 'Registered Departments', icon: Building2, end: false },
         { to: '/admin/submissions', label: 'All Submissions', icon: FolderKanban, end: true },
-        { to: '/admin/submissions/pending', label: 'Pending Submissions', icon: Clock, end: true },
+        { to: '/admin/submissions/pending-admin', label: 'Pending Submissions', icon: Clock, end: true },
         { to: '/admin/submissions/approved', label: 'Approved Submissions', icon: CheckCircle2, end: true },
         { to: '/admin/submissions/rejected', label: 'Rejected Submissions', icon: XCircle, end: true },
         {
@@ -50,6 +50,11 @@ export function AppLayout() {
           end: true,
         },
         { to: '/admin/reports', label: 'Reports and Analytics', icon: BarChart3, end: false },
+      ];
+    }
+    if (user?.role === 'SECTOR_ADMIN') {
+      return [
+        { to: '/sector/dashboard', label: 'Sector Dashboard', icon: LayoutDashboard, end: true },
       ];
     }
     if (user?.role === 'USER') {
@@ -137,8 +142,11 @@ export function AppLayout() {
         )}
       </div>
 
-      <StatusBadge variant={user.role === 'ADMIN' ? 'info' : 'success'} className="hidden sm:inline-flex">
-        {user.role}
+      <StatusBadge
+        variant={user.role === 'ADMIN' ? 'info' : user.role === 'SECTOR_ADMIN' ? 'accent' : 'success'}
+        className="hidden sm:inline-flex"
+      >
+        {user.role === 'SECTOR_ADMIN' ? 'SECTOR ADMIN' : user.role}
       </StatusBadge>
 
       <SecondaryButton

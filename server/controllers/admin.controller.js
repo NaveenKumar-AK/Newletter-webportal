@@ -1,6 +1,7 @@
 import {
   getAdminDashboardStats,
   getSubmissionReviewLogs,
+  getSubmissionVersions,
   listAllSubmissionsForAdmin,
   reviewSubmission,
 } from '../services/review.service.js';
@@ -62,6 +63,14 @@ export const getReviewLogs = asyncHandler(async (req, res) => {
   return sendSuccess(res, {
     message: 'Review audit history retrieved',
     data: { logs },
+  });
+});
+
+export const getSubmissionHistory = asyncHandler(async (req, res) => {
+  const versions = await getSubmissionVersions(req.params.id);
+  return sendSuccess(res, {
+    message: 'Submission version history retrieved',
+    data: { versions },
   });
 });
 

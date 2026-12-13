@@ -83,6 +83,14 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ designatedCategory: 1, role: 1 });
+userSchema.index(
+  { designatedCategory: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { role: ROLES.SECTOR_ADMIN },
+    name: 'one_sector_admin_per_category',
+  },
+);
 
 export const User = mongoose.model('User', userSchema);
 export default User;

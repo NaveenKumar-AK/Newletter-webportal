@@ -1,11 +1,18 @@
 import { Submission } from '../models/Submission.js';
+import { User } from '../models/User.js';
 import { ReviewLog } from '../models/ReviewLog.js';
+import { SubmissionVersion } from '../models/SubmissionVersion.js';
 import {
   MAX_IMAGE_BYTES,
   MIN_IMAGE_BYTES,
   isValidPrintResolution,
 } from '../models/Photograph.js';
-import { ROLES, SUBMISSION_STATUSES, VERIFICATION_STATUSES } from '../constants/submissionStatus.js';
+import {
+  ACCOUNT_STATUSES,
+  ROLES,
+  SUBMISSION_STATUSES,
+  VERIFICATION_STATUSES,
+} from '../constants/submissionStatus.js';
 import { ApiError } from '../utils/ApiError.js';
 import {
   CAPTION_MAX_WORDS,
@@ -25,7 +32,12 @@ function assertSubmissionAccess(submission, actor) {
     throw new ApiError(404, 'Submission not found');
   }
 
-  if (actor.role !== ROLES.ADMIN && String(submission.userId) !== String(actor._id)) {
+  const isOwner = String(submission.userId) === String(actor._id);
+  const isAssignedSectorAdmin =
+    actor.role === ROLES.SECTOR_ADMIN &&
+    String(submission.sectorAdminId) === String(actor._id) &&
+    submission.designatedCategory === actor.designatedCategory;
+  if (actor.role !== ROLES.ADMIN && !isOwner && !isAssignedSectorAdmin) {
     throw new ApiError(403, 'You are not authorized to access this submission');
   }
 }
@@ -33,11 +45,25 @@ function assertSubmissionAccess(submission, actor) {
 function assertSubmissionEditable(submission, actor) {
   assertSubmissionAccess(submission, actor);
 
-  if (String(submission.userId) !== String(actor._id)) {
+  if (
+    actor.role === ROLES.SECTOR_ADMIN &&
+    (String(submission.sectorAdminId) !== String(actor._id) ||
+      ![
+        SUBMISSION_STATUSES.UNDER_SECTOR_REVIEW,
+        SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN,
+      ].includes(submission.submissionStatus))
+  ) {
+    throw new ApiError(403, 'Sector administrators may edit only their assigned submissions under review');
+  }
+
+  if (actor.role !== ROLES.SECTOR_ADMIN && String(submission.userId) !== String(actor._id)) {
     throw new ApiError(403, 'Only the owning unit representative may edit submission content');
   }
 
-  if (!isEditableStatus(submission.submissionStatus)) {
+  if (
+    actor.role !== ROLES.SECTOR_ADMIN &&
+    !isEditableStatus(submission.submissionStatus)
+  ) {
     throw new ApiError(
       400,
       `Submission cannot be modified while in ${submission.submissionStatus} status`,
@@ -45,9 +71,31 @@ function assertSubmissionEditable(submission, actor) {
   }
 }
 
+function contentSnapshot(submission) {
+  const snapshot = submission.toObject ? submission.toObject() : { ...submission };
+  for (const field of [
+    '_id',
+    '__v',
+    'userId',
+    'sectorAdminId',
+    'submissionStatus',
+    'reviewedAt',
+    'reviewedBy',
+    'createdAt',
+    'updatedAt',
+    'submittedAt',
+    'submitIdempotencyKey',
+  ]) {
+    delete snapshot[field];
+  }
+  return snapshot;
+}
+
 export async function createSubmission(actor, payload) {
   return Submission.create({
     userId: actor._id,
+    title: payload.title || '',
+    description: payload.description || '',
     departmentUnit: payload.departmentUnit || actor.departmentUnitName,
     inChargeName: payload.inChargeName || actor.inChargeName || '',
     designation: payload.designation || actor.designation || '',
@@ -98,18 +146,28 @@ export async function getUserSubmissionStats(userId) {
 
   const counts = Object.fromEntries(rows.map((r) => [r._id, r.count]));
   const draft = counts[SUBMISSION_STATUSES.DRAFT] || 0;
+  const pendingSector = counts[SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION] || 0;
+  const underSectorReview = counts[SUBMISSION_STATUSES.UNDER_SECTOR_REVIEW] || 0;
+  const changesFromUser = counts[SUBMISSION_STATUSES.CHANGES_REQUESTED_FROM_USER] || 0;
+  const pendingAdmin = counts[SUBMISSION_STATUSES.PENDING_ADMIN_APPROVAL] || 0;
+  const changesByAdmin = counts[SUBMISSION_STATUSES.CHANGES_REQUESTED_BY_ADMIN] || 0;
   const submitted = counts[SUBMISSION_STATUSES.SUBMITTED] || 0;
   const underReview = counts[SUBMISSION_STATUSES.UNDER_REVIEW] || 0;
   const changesRequested = counts[SUBMISSION_STATUSES.CHANGES_REQUESTED] || 0;
-  const approved = counts[SUBMISSION_STATUSES.APPROVED] || 0;
-  const rejected = counts[SUBMISSION_STATUSES.REJECTED] || 0;
+  const approved =
+    (counts[SUBMISSION_STATUSES.APPROVED] || 0) +
+    (counts[SUBMISSION_STATUSES.PUBLISHED] || 0);
+  const rejected =
+    (counts[SUBMISSION_STATUSES.REJECTED] || 0) +
+    (counts[SUBMISSION_STATUSES.REJECTED_BY_ADMIN] || 0) +
+    (counts[SUBMISSION_STATUSES.REJECTED_BY_SECTOR_ADMIN] || 0);
 
   return {
-    totalSubmissions: draft + submitted + underReview + changesRequested + approved + rejected,
+    totalSubmissions: Object.values(counts).reduce((sum, count) => sum + count, 0),
     draftSubmissions: draft,
-    pendingReview: submitted + underReview,
+    pendingReview: pendingSector + underSectorReview + pendingAdmin + submitted + underReview,
     approvedSubmissions: approved,
-    changesRequested,
+    changesRequested: changesRequested + changesFromUser + changesByAdmin,
     rejectedSubmissions: rejected,
   };
 }
@@ -123,8 +181,12 @@ export async function getSubmissionForActor(submissionId, actor) {
 export async function updateSubmission(submissionId, actor, updates) {
   const submission = await Submission.findById(submissionId);
   assertSubmissionEditable(submission, actor);
+  const previousSnapshot =
+    actor.role === ROLES.SECTOR_ADMIN ? contentSnapshot(submission) : null;
 
   const allowedFields = [
+    'title',
+    'description',
     'departmentUnit',
     'inChargeName',
     'designation',
@@ -139,11 +201,28 @@ export async function updateSubmission(submissionId, actor, updates) {
   }
 
   await submission.save();
+  if (actor.role === ROLES.SECTOR_ADMIN) {
+    await SubmissionVersion.create({
+      submissionId: submission._id,
+      actorId: actor._id,
+      actorRole: actor.role,
+      changeType: 'SECTOR_EDIT',
+      previousSnapshot,
+      snapshot: contentSnapshot(submission),
+    });
+  }
   return submission;
 }
 
-export function buildSubmissionValidationSummary(submission, verificationConfirmed = false) {
+export function buildSubmissionValidationSummary(
+  submission,
+  verificationConfirmed = false,
+  requireNewsletterDetails = false,
+) {
   const unitValid =
+    (!requireNewsletterDetails ||
+      (Boolean(submission.title?.trim().length >= 2) &&
+        Boolean(submission.description?.trim().length >= 2))) &&
     Boolean(submission.departmentUnit?.trim().length >= 2) &&
     Boolean(submission.inChargeName?.trim().length >= 2) &&
     Boolean(submission.designation?.trim().length >= 2) &&
@@ -242,7 +321,7 @@ export async function submitSubmissionForReview(
   // Idempotent retry handling for repeated network submissions with matching key
   if (
     idempotencyKey &&
-    submission.submissionStatus === SUBMISSION_STATUSES.SUBMITTED &&
+    submission.submissionStatus === SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION &&
     submission.submitIdempotencyKey === idempotencyKey
   ) {
     return submission;
@@ -250,11 +329,11 @@ export async function submitSubmissionForReview(
 
   assertValidStatusTransition(
     submission.submissionStatus,
-    SUBMISSION_STATUSES.SUBMITTED,
+    SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION,
     actor.role,
   );
 
-  const summary = buildSubmissionValidationSummary(submission, verificationConfirmed);
+  const summary = buildSubmissionValidationSummary(submission, verificationConfirmed, true);
   const validationErrors = [];
 
   if (!summary.sections.unitDetails) {
@@ -299,6 +378,18 @@ export async function submitSubmissionForReview(
   }
 
   const now = new Date();
+  const sectorAdmin = await User.findOne({
+    role: ROLES.SECTOR_ADMIN,
+    designatedCategory: submission.designatedCategory,
+    accountStatus: ACCOUNT_STATUSES.ACTIVE,
+  });
+  if (!sectorAdmin) {
+    throw new ApiError(
+      409,
+      `No active sector administrator is configured for ${submission.designatedCategory}`,
+    );
+  }
+
   const verificationStatus = summary.anyPhotoWarnings
     ? VERIFICATION_STATUSES.ISSUES_FOUND
     : VERIFICATION_STATUSES.VERIFIED;
@@ -308,15 +399,22 @@ export async function submitSubmissionForReview(
     {
       _id: submission._id,
       userId: actor._id,
-      submissionStatus: { $in: [SUBMISSION_STATUSES.DRAFT, SUBMISSION_STATUSES.CHANGES_REQUESTED] },
+      submissionStatus: {
+        $in: [
+          SUBMISSION_STATUSES.DRAFT,
+          SUBMISSION_STATUSES.CHANGES_REQUESTED,
+          SUBMISSION_STATUSES.CHANGES_REQUESTED_FROM_USER,
+        ],
+      },
     },
     {
       $set: {
+        sectorAdminId: sectorAdmin._id,
         verificationStatus,
         verificationConfirmed: true,
         verificationConfirmedAt: now,
         submitIdempotencyKey: idempotencyKey || null,
-        submissionStatus: SUBMISSION_STATUSES.SUBMITTED,
+        submissionStatus: SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION,
         submittedAt: now,
       },
     },
@@ -327,9 +425,35 @@ export async function submitSubmissionForReview(
     throw new ApiError(409, 'Submission has already been submitted or updated.');
   }
 
+  const previousVersion = await SubmissionVersion.findOne({
+    submissionId: updated._id,
+  }).sort({ createdAt: -1 });
+  await SubmissionVersion.create({
+    submissionId: updated._id,
+    actorId: actor._id,
+    actorRole: actor.role,
+    changeType: previousVersion ? 'USER_RESUBMISSION' : 'INITIAL_SUBMISSION',
+    previousSnapshot: previousVersion?.snapshot || null,
+    snapshot: contentSnapshot(updated),
+  });
+
+  await ReviewLog.create({
+    submissionId: updated._id,
+    actorId: actor._id,
+    actorRole: actor.role,
+    previousStatus: submission.submissionStatus,
+    newStatus: updated.submissionStatus,
+    timestamp: now,
+  });
+
   await createSubmissionStatusNotification({
     submission: updated,
     statusType: 'SUBMISSION_RECEIVED',
+  });
+  await createSubmissionStatusNotification({
+    submission: updated,
+    statusType: 'SECTOR_SUBMISSION_RECEIVED',
+    recipientId: sectorAdmin._id,
   });
 
   return updated;
@@ -340,6 +464,7 @@ export async function getSubmissionLogsForActor(submissionId, actor) {
   assertSubmissionAccess(submission, actor);
   return ReviewLog.find({ submissionId: submission._id })
     .populate('adminId', 'inChargeName designation officialEmail')
+    .populate('actorId', 'inChargeName designation officialEmail role')
     .sort({ timestamp: -1 });
 }
 
@@ -365,9 +490,21 @@ export async function deleteDraftSubmission(submissionId, actor) {
 export async function addSubmissionSubItem(submissionId, actor, fieldName, itemPayload) {
   const submission = await Submission.findById(submissionId);
   assertSubmissionEditable(submission, actor);
+  const previousSnapshot =
+    actor.role === ROLES.SECTOR_ADMIN ? contentSnapshot(submission) : null;
 
   submission[fieldName].push(itemPayload);
   await submission.save();
+  if (previousSnapshot) {
+    await SubmissionVersion.create({
+      submissionId: submission._id,
+      actorId: actor._id,
+      actorRole: actor.role,
+      changeType: 'SECTOR_EDIT',
+      previousSnapshot,
+      snapshot: contentSnapshot(submission),
+    });
+  }
   return submission[fieldName][submission[fieldName].length - 1];
 }
 
@@ -383,6 +520,8 @@ export async function updateSubmissionSubItem(
 ) {
   const submission = await Submission.findById(submissionId);
   assertSubmissionEditable(submission, actor);
+  const previousSnapshot =
+    actor.role === ROLES.SECTOR_ADMIN ? contentSnapshot(submission) : null;
 
   const item = submission[fieldName].id(itemId);
   if (!item) {
@@ -391,6 +530,16 @@ export async function updateSubmissionSubItem(
 
   Object.assign(item, itemPayload);
   await submission.save();
+  if (previousSnapshot) {
+    await SubmissionVersion.create({
+      submissionId: submission._id,
+      actorId: actor._id,
+      actorRole: actor.role,
+      changeType: 'SECTOR_EDIT',
+      previousSnapshot,
+      snapshot: contentSnapshot(submission),
+    });
+  }
   return item;
 }
 
@@ -400,6 +549,8 @@ export async function updateSubmissionSubItem(
 export async function removeSubmissionSubItem(submissionId, itemId, actor, fieldName) {
   const submission = await Submission.findById(submissionId);
   assertSubmissionEditable(submission, actor);
+  const previousSnapshot =
+    actor.role === ROLES.SECTOR_ADMIN ? contentSnapshot(submission) : null;
 
   const item = submission[fieldName].id(itemId);
   if (!item) {
@@ -408,6 +559,16 @@ export async function removeSubmissionSubItem(submissionId, itemId, actor, field
 
   item.deleteOne();
   await submission.save();
+  if (previousSnapshot) {
+    await SubmissionVersion.create({
+      submissionId: submission._id,
+      actorId: actor._id,
+      actorRole: actor.role,
+      changeType: 'SECTOR_EDIT',
+      previousSnapshot,
+      snapshot: contentSnapshot(submission),
+    });
+  }
   return { deletedId: itemId };
 }
 

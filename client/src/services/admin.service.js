@@ -30,6 +30,11 @@ export async function fetchAdminSubmissionLogs(submissionId) {
   return response.data;
 }
 
+export async function fetchAdminSubmissionVersions(submissionId) {
+  const response = await api.get(`/admin/submissions/${submissionId}/versions`);
+  return response.data;
+}
+
 export async function fetchAdminReportSummary(params = 2026) {
   const query = typeof params === 'object' ? params : { reportingYear: params };
   const response = await api.get('/reports/summary', { params: query });

@@ -76,6 +76,28 @@ describe('Module 02: API Foundation, Auth RBAC, IDOR Protection & Review Workflo
     return adminAgent;
   }
 
+  async function createSectorAndLogin(category, email) {
+    const password = 'SectorStrongPassword#2026';
+    await User.create({
+      departmentUnitName: category,
+      designatedCategory: category,
+      inChargeName: 'Sector Reviewer',
+      designation: 'Sector Administrator',
+      officialEmail: email,
+      passwordHash: await bcrypt.hash(password, 10),
+      role: ROLES.SECTOR_ADMIN,
+      accountStatus: ACCOUNT_STATUSES.ACTIVE,
+    });
+    const sectorAgent = request.agent(app);
+    const loginRes = await sectorAgent.post('/api/auth/login').send({
+      officialEmail: email,
+      password,
+      portalRole: ROLES.SECTOR_ADMIN,
+    });
+    expect(loginRes.status).toBe(200);
+    return sectorAgent;
+  }
+
   it('registers USER with HTTP-only cookie, rejects role escalation, and rejects duplicate emails', async () => {
     const escalatedRes = await request(app).post('/api/auth/register').send({
       departmentUnitName: 'Mech',
@@ -146,8 +168,11 @@ describe('Module 02: API Foundation, Auth RBAC, IDOR Protection & Review Workflo
   it('supports sub-items, submission validation, full admin review history, and reports', async () => {
     const { agent: userAgent } = await registerAndAgent('eee@tce.edu', 'SDG Coordinator', 'EEE');
     const adminAgent = await createAdminAndLogin();
+    const sectorAgent = await createSectorAndLogin('SDG Coordinator', 'sector.sdg@tce.edu');
 
     const createRes = await userAgent.post('/api/submissions').send({
+      title: 'EEE Annual Newsletter',
+      description: 'Highlights and outcomes from the SDG Coordinator sector.',
       yearAtAGlance: makeWords(40), // invalid for submit, valid for draft
     });
     const submissionId = createRes.body.data.submission._id;
@@ -220,37 +245,25 @@ describe('Module 02: API Foundation, Auth RBAC, IDOR Protection & Review Workflo
       .post(`/api/submissions/${submissionId}/submit`)
       .send({ verificationConfirmed: true });
     expect(goodSubmit.status).toBe(200);
-    expect(goodSubmit.body.data.submission.submissionStatus).toBe(SUBMISSION_STATUSES.SUBMITTED);
+    expect(goodSubmit.body.data.submission.submissionStatus)
+      .toBe(SUBMISSION_STATUSES.PENDING_SECTOR_VERIFICATION);
 
-    // Admin transitions SUBMITTED -> UNDER_REVIEW -> CHANGES_REQUESTED
-    const review1 = await adminAgent
-      .patch(`/api/admin/submissions/${submissionId}/review`)
-      .send({ newStatus: SUBMISSION_STATUSES.UNDER_REVIEW, remarks: 'Assigned for review' });
-    expect(review1.status).toBe(200);
-
-    const review2 = await adminAgent
-      .patch(`/api/admin/submissions/${submissionId}/review`)
-      .send({
-        newStatus: SUBMISSION_STATUSES.CHANGES_REQUESTED,
-        remarks: 'Update event venue spelling.',
-      });
-    expect(review2.status).toBe(200);
-
-    // User resubmits and Admin approves
-    const resubmit = await userAgent
-      .post(`/api/submissions/${submissionId}/submit`)
-      .send({ verificationConfirmed: true });
-    expect(resubmit.status).toBe(200);
+    await sectorAgent.post(`/api/sector/submissions/${submissionId}/review`)
+      .send({ action: 'START_REVIEW' })
+      .expect(200);
+    await sectorAgent.post(`/api/sector/submissions/${submissionId}/review`)
+      .send({ action: 'VERIFY' })
+      .expect(200);
 
     const review3 = await adminAgent
       .patch(`/api/admin/submissions/${submissionId}/review`)
       .send({ newStatus: SUBMISSION_STATUSES.APPROVED, remarks: 'Verified for print.' });
     expect(review3.status).toBe(200);
 
-    // ReviewLog preserved all 3 transitions in reverse chronological order
+    // ReviewLog preserves the user, sector, and Admin actions.
     const logsRes = await adminAgent.get(`/api/admin/submissions/${submissionId}/logs`);
     expect(logsRes.status).toBe(200);
-    expect(logsRes.body.data.logs).toHaveLength(3);
+    expect(logsRes.body.data.logs).toHaveLength(4);
 
     // Reports reflect the approved submission and embedded counts
     const summaryRes = await adminAgent.get('/api/reports/summary');
